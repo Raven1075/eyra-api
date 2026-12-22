@@ -102,22 +102,24 @@ deliveryRouter.patch("/orders/:orderId", requirePermission("delivery:write"), as
     }
     const order = await Order.findOne({ _id: req.params.orderId, workspaceId: req.auth!.workspaceId });
     if (!order) { res.status(404).json({ error: "Order not found" }); return; }
-    const current = (order.delivery?.status ?? "pending") as typeof deliveryStatuses[number];
+    if (!order.delivery) order.set("delivery", { status: "pending", timeline: [] });
+    const delivery = order.delivery!;
+    const current = (delivery.status ?? "pending") as typeof deliveryStatuses[number];
     const nextStatus = parsed.data.status;
     if (nextStatus && nextStatus !== current && !transitions[current].includes(nextStatus)) {
       res.status(409).json({ error: `Invalid delivery transition: ${current} to ${nextStatus}` }); return;
     }
-    if (parsed.data.provider !== undefined) order.delivery.provider = parsed.data.provider;
-    if (parsed.data.riderName !== undefined) order.delivery.riderName = parsed.data.riderName;
-    if (parsed.data.riderPhone !== undefined) order.delivery.riderPhone = parsed.data.riderPhone;
-    if (parsed.data.trackingReference !== undefined) order.delivery.trackingReference = parsed.data.trackingReference;
+    if (parsed.data.provider !== undefined) delivery.provider = parsed.data.provider;
+    if (parsed.data.riderName !== undefined) delivery.riderName = parsed.data.riderName;
+    if (parsed.data.riderPhone !== undefined) delivery.riderPhone = parsed.data.riderPhone;
+    if (parsed.data.trackingReference !== undefined) delivery.trackingReference = parsed.data.trackingReference;
     if (nextStatus && nextStatus !== current) {
-      order.delivery.status = nextStatus;
-      order.delivery.timeline.push({
+      delivery.status = nextStatus;
+      delivery.timeline.push({
         status: nextStatus, note: parsed.data.note, actorId: req.auth!.userId, actorType: "user", occurredAt: new Date()
       } as never);
-      if (nextStatus === "dispatched") order.delivery.dispatchedAt = new Date();
-      if (nextStatus === "delivered") order.delivery.deliveredAt = new Date();
+      if (nextStatus === "dispatched") delivery.dispatchedAt = new Date();
+      if (nextStatus === "delivered") delivery.deliveredAt = new Date();
       if (nextStatus === "dispatched" || nextStatus === "delivered") {
         const orderStatus = nextStatus === "delivered" ? "delivered" : "dispatched";
         order.status = orderStatus;
