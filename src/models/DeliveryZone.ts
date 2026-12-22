@@ -10,7 +10,9 @@ const deliveryZoneSchema = new Schema({
   fee: { type: Number, required: true, min: 0 },
   currency: { type: String, required: true, uppercase: true, minlength: 3, maxlength: 3, default: "KES" },
   active: { type: Boolean, default: true, index: true },
-  sortOrder: { type: Number, default: 0 }
+  sortOrder: { type: Number, default: 0 },
+  createdBy: { type: Schema.Types.ObjectId, ref: "User" },
+  updatedBy: { type: Schema.Types.ObjectId, ref: "User" }
 }, { timestamps: true, versionKey: false });
 
 deliveryZoneSchema.index({ workspaceId: 1, key: 1 }, { unique: true });
