@@ -56,12 +56,13 @@ ordersRouter.post("/", requirePermission("orders:write"), async (req, res, next)
       let deliveryFee = input.data.delivery.fee ?? 0;
       let deliveryZone: { _id: mongoose.Types.ObjectId; name: string; currency: string } | null = null;
       if (input.data.delivery.zoneId) {
-        deliveryZone = await DeliveryZone.findOne({
+        const zone = await DeliveryZone.findOne({
           _id: input.data.delivery.zoneId, workspaceId: req.auth!.workspaceId, active: true
-        }).session(session).select("_id name fee currency").lean() as typeof deliveryZone;
-        if (!deliveryZone) throw Object.assign(new Error("Delivery zone not found or inactive"), { status: 404 });
-        if (deliveryZone.currency !== "KES") throw Object.assign(new Error("Order currency and delivery zone currency must match"), { status: 409 });
-        deliveryFee = Number((await DeliveryZone.findById(deliveryZone._id).session(session).select("fee").lean())?.fee ?? 0);
+        }).session(session).select("_id name fee currency").lean();
+        if (!zone) throw Object.assign(new Error("Delivery zone not found or inactive"), { status: 404 });
+        if (zone.currency !== "KES") throw Object.assign(new Error("Order currency and delivery zone currency must match"), { status: 409 });
+        deliveryZone = { _id: zone._id, name: zone.name, currency: zone.currency };
+        deliveryFee = zone.fee;
       }
       const orderNumber = `EY-${new Date().toISOString().slice(0,10).replace(/-/g,"")}-${new mongoose.Types.ObjectId().toString().slice(-6).toUpperCase()}`;
       const normalizedPhone = input.data.customer.phone.replace(/[^0-9]/g, "");
