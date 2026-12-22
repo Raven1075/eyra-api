@@ -198,3 +198,25 @@ All finance endpoints require authentication and an active workspace. They use `
 The summary accepts optional ISO date filters, for example `?from=2026-01-01&to=2026-01-31`. Sales are based only on orders whose payment status is confirmed as paid; pending or failed payment requests are not counted as revenue. Expense reports distinguish paid and unpaid records. Payment listing is read-only: these endpoints cannot manually mark a payment as successful.
 
 **Accounting limitations:** the current reports are operational summaries, not statutory accounts or a complete profit-and-loss statement. Product cost of goods sold, tax treatment, refunds and provider settlement reconciliation are not yet calculated as accounting adjustments. Do not treat sales minus expenses as net profit.
+
+
+## Delivery and fulfilment
+
+Delivery configuration and fulfilment records are isolated by workspace. All endpoints require a bearer access token and an active workspace selected with `x-workspace-id`.
+
+- `GET /api/v1/delivery/zones` — list delivery zones; optional `active=true|false` filter.
+- `POST /api/v1/delivery/zones` — create a zone with a stable key, name, fee, currency, aliases, active flag and sort order.
+- `PATCH /api/v1/delivery/zones/:zoneId` — update zone configuration.
+- `POST /api/v1/delivery/zones/quote` — quote a fee using an active `zoneId`.
+- `PATCH /api/v1/delivery/orders/:orderId` — assign a delivery provider/rider, set a tracking reference, or advance delivery status with an optional timeline note.
+- `GET /api/v1/delivery/analytics` — counts grouped by delivery status.
+
+Zone read operations use `delivery:read`; configuration and fulfilment updates use `delivery:write`. Workspace owners and administrators have access through the role middleware; other roles need the relevant explicit permission.
+
+When an order is created with a `delivery.zoneId`, the API resolves the active zone inside the order transaction and uses the configured zone fee instead of trusting a client-supplied fee. The zone currency must match the current order currency (KES). Existing callers that do not send a zone ID retain the legacy fee field for compatibility; clients should migrate to zone IDs and quotes.
+
+Delivery status is tracked separately from payment status and order fulfilment status. Delivery transitions are validated; delivered and dispatched events also synchronize the corresponding order status. Updating delivery status does not mark an order paid, trigger payment notifications, or alter cash-on-delivery payment behaviour.
+
+For M&M Luxe House, configure separate exact-match zones/aliases for the CBD, close, mid, far and outside-Nairobi bands, plus specific exceptions. Preserve the configured precedence through distinct zone keys rather than merging exception locations into broad bands. Initial fee examples to configure are CBD KES 0, close KES 300, mid KES 400, far KES 500 and outside Nairobi KES 300, with specific overrides such as Gikomba KES 200, Ngara KES 250, Kahawa West/Sukari/Wendani KES 400, Mwiki/Kasarani KES 500, Thika town/Ruaka/Waithaka KES 500, and Makongeni Thika/Limuru/Githunguri/farther KES 600. These are configuration examples, not automatically seeded zones.
+
+A public customer tracking endpoint, courier integrations, rider accounts, proof-of-delivery uploads and automated delivery notifications are not implemented yet.
