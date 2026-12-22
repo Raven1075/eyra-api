@@ -125,7 +125,7 @@ deliveryRouter.patch("/orders/:orderId", requirePermission("delivery:write"), as
         order.status = orderStatus;
       }
     } else if (parsed.data.note) {
-      order.delivery.timeline.push({
+      delivery.timeline.push({
         status: current, note: parsed.data.note, actorId: req.auth!.userId, actorType: "user", occurredAt: new Date()
       } as never);
     }
