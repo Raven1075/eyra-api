@@ -1,6 +1,7 @@
 import type { RequestHandler } from "express";
 import mongoose from "mongoose";
 import { WorkspaceMembership } from "../models/WorkspaceMembership.js";
+import { Workspace } from "../models/Workspace.js";
 
 type Role = "owner" | "admin" | "manager" | "staff" | "viewer";
 
@@ -13,6 +14,11 @@ export const requireWorkspace: RequestHandler = async (req, res, next) => {
     const workspaceId = req.header("x-workspace-id");
     if (!workspaceId || !mongoose.isValidObjectId(workspaceId)) {
       res.status(400).json({ error: "Valid x-workspace-id header required" });
+      return;
+    }
+    const workspace = await Workspace.findOne({ _id: workspaceId, status: "active" }).select("_id").lean();
+    if (!workspace) {
+      res.status(404).json({ error: "Workspace not found or unavailable" });
       return;
     }
     const membership = await WorkspaceMembership.findOne({
