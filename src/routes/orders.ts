@@ -9,6 +9,7 @@ import { Product } from "../models/Product.js";
 import { ProductVariant } from "../models/ProductVariant.js";
 import { InventoryBalance } from "../models/InventoryBalance.js";
 import { InventoryTransaction } from "../models/InventoryTransaction.js";
+import { notifyWorkspace } from "../services/notifications.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { requireWorkspace, requirePermission } from "../middleware/workspaceAccess.js";
 
@@ -101,6 +102,11 @@ ordersRouter.post("/", requirePermission("orders:write"), async (req, res, next)
       }
       created = order;
     });
+    void notifyWorkspace({
+      workspaceId: req.auth!.workspaceId!, category: "orders", type: "order.created",
+      title: "New order received", body: `Order ${created.orderNumber} was created for ${created.currency} ${created.total.toLocaleString()}.`,
+      data: { orderId: created._id.toString(), orderNumber: created.orderNumber }
+    }).catch(error => console.error("Order notification failed", error));
     res.status(201).json({ order: created });
   } catch (error) {
     const status = (error as { status?: number }).status;
