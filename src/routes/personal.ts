@@ -325,7 +325,7 @@ personalRouter.get("/routines/analytics/summary", async (req, res, next) => {
     const now = new Date();
     const results = await Promise.all(routines.map(async routine => {
       const timezone = routine.timezone || "Africa/Nairobi";
-      const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+      const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
       const get = (type: string) => parts.find(part => part.type === type)?.value ?? "";
       const todayKey = get("year") + "-" + get("month") + "-" + get("day");
       const localTime = get("hour") + ":" + get("minute");
