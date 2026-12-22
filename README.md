@@ -40,6 +40,8 @@ Passwords require at least 12 characters. Access tokens are short-lived. Refresh
 - `GET /api/v1/workspaces/members` — requires `x-workspace-id`
 - `PATCH /api/v1/workspaces/members/:userId` — owner/admin
 - `DELETE /api/v1/workspaces/members/:userId` — owner/admin
+- `POST /api/v1/workspaces/invitations` — owner/admin; sends a 7-day invitation
+- `POST /api/v1/workspaces/invitations/accept` — authenticated, verified invited account
 
 Workspace selection is client-side: send the selected workspace ID in the `x-workspace-id` header on workspace-scoped requests. The server verifies active membership; a client cannot gain access by changing the header.
 
@@ -48,11 +50,11 @@ Workspace selection is client-side: send the selected workspace ID in the `x-wor
 - Client-supplied workspace IDs must be checked against active membership.
 - Enforce permissions on the server.
 - Workspace owner membership cannot be changed or revoked through member-management endpoints.
-- Invitations and ownership transfer are not implemented yet.
+- Ownership transfer is not implemented yet. Invitation acceptance requires the signed-in account email to match the invitation address.
 - Keep the existing M&M Luxe House production backend isolated during EYRA development and migration.
 
 ## Current limitations
 - Email delivery requires Resend configuration and a verified sender.
 - Email verification and password-reset links currently target the configured `APP_URL`; the mobile deep-link/web handling still needs implementation.
-- Two-factor authentication, session/device management UI, automated tests, monitoring and deployment configuration are not yet implemented.
+- Two-factor authentication, session/device management UI, automated tests, monitoring and deployment configuration are not yet implemented. Workspace invitation email delivery requires the configured Resend sender.
 - This code has not yet been built or integration-tested against a live MongoDB instance. Complete testing and security review before production use.
