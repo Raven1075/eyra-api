@@ -52,7 +52,7 @@ catalogueImportsRouter.post("/preview", requirePermission("catalogue:write"), as
     const workbook = XLSX.read(bytes, { type: "buffer", cellDates: false });
     const sheetName = workbook.SheetNames[0];
     if (!sheetName) { res.status(400).json({ error: "The workbook has no worksheets" }); return; }
-    const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets[sheetName], { defval: "" });
+    const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets[sheetName]!, { defval: "" });
     if (!rawRows.length || rawRows.length > 1000) {
       res.status(400).json({ error: "Import must contain between 1 and 1,000 data rows" }); return;
     }
@@ -108,7 +108,7 @@ catalogueImportsRouter.post("/preview", requirePermission("catalogue:write"), as
       importId: batch._id, workspaceId: req.auth!.workspaceId,
       rowNumber: r.rowNumber, action: r.action, sku: r.sku,
       productTitle: r.productTitle, payload: r.payload, errors: r.errors,
-      ...(r.matchedVariantId ? { matchedVariantId: r.matchedVariantId } : {})
+      ...("matchedVariantId" in r && r.matchedVariantId ? { matchedVariantId: r.matchedVariantId } : {})
     })));
     res.status(201).json({
       importId: batch.id, status: batch.status,
@@ -171,7 +171,7 @@ catalogueImportsRouter.post("/:importId/commit", requirePermission("catalogue:wr
             balance.reorderLevel = Number(data.reorderLevel ?? 0);
             await balance.save({ session });
             await InventoryTransaction.create([{
-              workspaceId: req.auth!.workspaceId, variantId: variant._id, type: "adjustment",
+              workspaceId: req.auth!.workspaceId, variantId: variant!._id, type: "adjustment",
               quantityChange: delta, quantityAfter: balance.quantityOnHand,
               reason: "Catalogue import stock update", reference: batch.id, performedBy: req.auth!.userId
             }], { session });
@@ -183,7 +183,8 @@ catalogueImportsRouter.post("/:importId/commit", requirePermission("catalogue:wr
         let product = await Product.findOne({
           workspaceId: req.auth!.workspaceId, title: data.productTitle, status: { $ne: "archived" }
         }).session(session);
-        if (!product) {
+        let productId = product?._id;
+        if (!productId) {
           const baseSlug = slugify(String(data.productTitle));
           const [created] = await Product.create([{
             workspaceId: req.auth!.workspaceId, title: data.productTitle,
@@ -191,18 +192,19 @@ catalogueImportsRouter.post("/:importId/commit", requirePermission("catalogue:wr
             brand: data.brand, category: data.category, description: data.description,
             status: "draft", createdBy: req.auth!.userId, updatedBy: req.auth!.userId
           }], { session });
-          product = created;
+          if (!created) throw Object.assign(new Error("Product creation failed"), { status: 500 });
+          productId = created._id;
           createdProducts++;
         }
         const [variant] = await ProductVariant.create([{
-          workspaceId: req.auth!.workspaceId, productId: product._id, sku: data.sku,
+          workspaceId: req.auth!.workspaceId, productId, sku: data.sku,
           barcode: data.barcode, label: [data.colour, data.size].filter(Boolean).join(" / ") || undefined,
           attributes: { ...(data.colour ? { colour: data.colour } : {}), ...(data.size ? { size: data.size } : {}) },
           sellingPrice: Number(data.sellingPrice), costPrice: data.costPrice,
           currency: "KES", createdBy: req.auth!.userId, updatedBy: req.auth!.userId
         }], { session });
         await InventoryBalance.create([{
-          workspaceId: req.auth!.workspaceId, variantId: variant._id,
+          workspaceId: req.auth!.workspaceId, variantId: variant!._id,
           quantityOnHand: Number(data.stock), quantityReserved: 0, reorderLevel: Number(data.reorderLevel ?? 0)
         }], { session });
         if (Number(data.stock) > 0) await InventoryTransaction.create([{
