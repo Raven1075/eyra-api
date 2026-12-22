@@ -55,17 +55,19 @@ ordersRouter.post("/", requirePermission("orders:write"), async (req, res, next)
       const deliveryFee = input.data.delivery.fee ?? 0;
       const orderNumber = `EY-${new Date().toISOString().slice(0,10).replace(/-/g,"")}-${new mongoose.Types.ObjectId().toString().slice(-6).toUpperCase()}`;
       const normalizedPhone = input.data.customer.phone.replace(/[^0-9]/g, "");
-      const customerUpdate: Record<string, unknown> = {
+      const customerFields: Record<string, unknown> = {
         name: input.data.customer.name,
         phone: input.data.customer.phone,
-        updatedBy: req.auth!.userId,
-        $inc: { totalOrders: 1 },
-        $setOnInsert: { createdBy: req.auth!.userId }
+        updatedBy: req.auth!.userId
       };
-      if (input.data.customer.email) customerUpdate.email = input.data.customer.email;
+      if (input.data.customer.email) customerFields.email = input.data.customer.email;
       const customer = await Customer.findOneAndUpdate(
         { workspaceId: req.auth!.workspaceId, normalizedPhone },
-        { $set: customerUpdate, $setOnInsert: { workspaceId: req.auth!.workspaceId, normalizedPhone, createdBy: req.auth!.userId }, $inc: { totalOrders: 1 } },
+        {
+          $set: customerFields,
+          $setOnInsert: { workspaceId: req.auth!.workspaceId, normalizedPhone, createdBy: req.auth!.userId },
+          $inc: { totalOrders: 1 }
+        },
         { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true, session }
       );
       customer.lastOrderAt = new Date();
