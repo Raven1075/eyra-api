@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import mongoose from "mongoose";
 import { z } from "zod";
 import { Workspace } from "../models/Workspace.js";
+import { AuditLog } from "../models/AuditLog.js";
 import { WorkspaceMembership } from "../models/WorkspaceMembership.js";
 import { User } from "../models/User.js";
 import { WorkspaceInvitation } from "../models/WorkspaceInvitation.js";
@@ -128,7 +129,7 @@ workspaceRouter.post("/invitations", requireWorkspace, requireRoles("owner", "ad
       workspaceId: req.auth!.workspaceId, email,
       acceptedAt: { $exists: false }, revokedAt: { $exists: false }
     }, { $set: { revokedAt: new Date() } });
-    await WorkspaceInvitation.create({
+    const invitation = await WorkspaceInvitation.create({
       workspaceId: req.auth!.workspaceId,
       email,
       role: parsed.data.role,
@@ -136,6 +137,11 @@ workspaceRouter.post("/invitations", requireWorkspace, requireRoles("owner", "ad
       tokenHash: hashInvitationToken(rawToken),
       invitedBy: req.auth!.userId,
       expiresAt: new Date(Date.now() + 7 * 86400000)
+    });
+    await AuditLog.create({
+      workspaceId: req.auth!.workspaceId, actorUserId: req.auth!.userId,
+      action: "workspace.invitation.created", targetType: "invitation",
+      targetId: invitation._id, metadata: { email, role: parsed.data.role, permissions: parsed.data.permissions }
     });
     const link = `${env.APP_URL.replace(/\/$/, "")}/accept-invitation?token=${encodeURIComponent(rawToken)}`;
     await sendAccountEmail(email, `Invitation to join ${workspace.name} on EYRA`,
@@ -189,16 +195,68 @@ workspaceRouter.post("/invitations/accept", async (req, res, next) => {
       res.status(409).json({ error: "Invitation has already been used" });
       return;
     }
-    await WorkspaceMembership.findOneAndUpdate(
+    const membership = await WorkspaceMembership.findOneAndUpdate(
       { workspaceId: workspace._id, userId: user._id },
       { $set: { role: invitation.role, permissions: invitation.permissions, status: "active" } },
       { upsert: true, new: true, runValidators: true }
     );
+    await AuditLog.create({
+      workspaceId: workspace._id, actorUserId: user._id,
+      action: "workspace.member.joined", targetType: "membership",
+      targetId: membership._id, metadata: { role: invitation.role, invitedBy: invitation.invitedBy }
+    });
     res.json({
       message: "Workspace invitation accepted",
       workspace: { id: workspace.id, name: workspace.name, type: workspace.type, settings: workspace.settings },
       role: invitation.role
     });
+  } catch (error) { next(error); }
+});
+
+
+workspaceRouter.get("/invitations", requireWorkspace, requireRoles("owner", "admin"), async (req, res, next) => {
+  try {
+    const invitations = await WorkspaceInvitation.find({
+      workspaceId: req.auth!.workspaceId,
+      acceptedAt: { $exists: false },
+      revokedAt: { $exists: false },
+      expiresAt: { $gt: new Date() }
+    }).select("email role permissions invitedBy expiresAt createdAt").sort({ createdAt: -1 }).lean();
+    res.json({ invitations });
+  } catch (error) { next(error); }
+});
+
+workspaceRouter.delete("/invitations/:invitationId", requireWorkspace, requireRoles("owner", "admin"), async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.invitationId)) {
+      res.status(400).json({ error: "Invalid invitation ID" }); return;
+    }
+    const invitation = await WorkspaceInvitation.findOne({
+      _id: req.params.invitationId, workspaceId: req.auth!.workspaceId,
+      acceptedAt: { $exists: false }, revokedAt: { $exists: false }
+    });
+    if (!invitation) { res.status(404).json({ error: "Pending invitation not found" }); return; }
+    invitation.revokedAt = new Date();
+    await invitation.save();
+    await AuditLog.create({
+      workspaceId: req.auth!.workspaceId, actorUserId: req.auth!.userId,
+      action: "workspace.invitation.revoked", targetType: "invitation",
+      targetId: invitation._id, metadata: { email: invitation.email }
+    });
+    res.json({ message: "Invitation revoked" });
+  } catch (error) { next(error); }
+});
+
+workspaceRouter.get("/audit", requireWorkspace, requireRoles("owner", "admin"), async (req, res, next) => {
+  try {
+    const page = Math.max(1, Math.min(10000, Number(req.query.page) || 1));
+    const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 25));
+    const [events, total] = await Promise.all([
+      AuditLog.find({ workspaceId: req.auth!.workspaceId }).sort({ occurredAt: -1 })
+        .skip((page - 1) * limit).limit(limit).lean(),
+      AuditLog.countDocuments({ workspaceId: req.auth!.workspaceId })
+    ]);
+    res.json({ events, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
   } catch (error) { next(error); }
 });
 
@@ -273,9 +331,15 @@ workspaceRouter.patch("/members/:userId", requireWorkspace, requireRoles("owner"
       res.status(403).json({ error: "Only the workspace owner can modify an administrator" });
       return;
     }
+    const previous = { role: target.role, permissions: target.permissions };
     target.role = parsed.data.role;
     target.permissions = parsed.data.permissions;
     await target.save();
+    await AuditLog.create({
+      workspaceId: req.auth!.workspaceId, actorUserId: req.auth!.userId,
+      action: "workspace.member.updated", targetType: "membership",
+      targetId: target._id, metadata: { previous, role: target.role, permissions: target.permissions }
+    });
     res.json({
       member: {
         userId: target.userId, role: target.role, permissions: target.permissions
@@ -309,6 +373,11 @@ workspaceRouter.delete("/members/:userId", requireWorkspace, requireRoles("owner
     }
     target.status = "revoked";
     await target.save();
+    await AuditLog.create({
+      workspaceId: req.auth!.workspaceId, actorUserId: req.auth!.userId,
+      action: "workspace.member.revoked", targetType: "membership",
+      targetId: target._id, metadata: { userId: target.userId, role: target.role }
+    });
     res.json({ message: "Workspace access revoked" });
   } catch (error) { next(error); }
 });
