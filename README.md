@@ -31,10 +31,24 @@ The API defaults to port 4000. Health endpoint: `GET /api/v1/health`.
 
 Passwords require at least 12 characters. Access tokens are short-lived. Refresh tokens are stored only as SHA-256 hashes and rotated on use; detected reuse revokes the token family. Mobile clients should store tokens in platform-secure storage and send refresh tokens only over HTTPS.
 
+## Account and workspace endpoints
+- `GET /api/v1/account/me`
+- `PATCH /api/v1/account/me`
+- `GET /api/v1/workspaces` — list active memberships
+- `POST /api/v1/workspaces` — create a business workspace
+- `GET /api/v1/workspaces/current` — requires `x-workspace-id`
+- `GET /api/v1/workspaces/members` — requires `x-workspace-id`
+- `PATCH /api/v1/workspaces/members/:userId` — owner/admin
+- `DELETE /api/v1/workspaces/members/:userId` — owner/admin
+
+Workspace selection is client-side: send the selected workspace ID in the `x-workspace-id` header on workspace-scoped requests. The server verifies active membership; a client cannot gain access by changing the header.
+
 ## Workspace security
 - Business resources must be scoped by `workspaceId` and, where applicable, `shopId`.
 - Client-supplied workspace IDs must be checked against active membership.
 - Enforce permissions on the server.
+- Workspace owner membership cannot be changed or revoked through member-management endpoints.
+- Invitations and ownership transfer are not implemented yet.
 - Keep the existing M&M Luxe House production backend isolated during EYRA development and migration.
 
 ## Current limitations
