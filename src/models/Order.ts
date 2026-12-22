@@ -25,7 +25,21 @@ const orderSchema = new Schema({
     address: { type: String, trim: true, maxlength: 1000 },
     zone: { type: String, trim: true, maxlength: 120 },
     fee: { type: Number, min: 0, default: 0 },
-    trackingReference: String
+    zoneId: { type: Schema.Types.ObjectId, ref: "DeliveryZone" },
+    trackingReference: { type: String, trim: true, maxlength: 160 },
+    provider: { type: String, enum: ["internal", "courier", "pickup", "other"] },
+    riderName: { type: String, trim: true, maxlength: 160 },
+    riderPhone: { type: String, trim: true, maxlength: 40 },
+    status: { type: String, enum: ["pending", "ready", "assigned", "dispatched", "in_transit", "delivered", "failed", "returned"], default: "pending", index: true },
+    dispatchedAt: Date,
+    deliveredAt: Date,
+    timeline: [{
+      status: { type: String, enum: ["pending", "ready", "assigned", "dispatched", "in_transit", "delivered", "failed", "returned"], required: true },
+      note: { type: String, trim: true, maxlength: 500 },
+      actorId: { type: Schema.Types.ObjectId, ref: "User" },
+      actorType: { type: String, enum: ["user", "system"], default: "user" },
+      occurredAt: { type: Date, default: Date.now }
+    }]
   },
   items: { type: [orderItemSchema], required: true },
   subtotal: { type: Number, required: true, min: 0 },
