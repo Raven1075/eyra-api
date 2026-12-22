@@ -15,6 +15,7 @@ const orderSchema = new Schema({
   workspaceId: { type: Schema.Types.ObjectId, ref: "Workspace", required: true, index: true },
   shopId: { type: Schema.Types.ObjectId, ref: "Shop", index: true },
   orderNumber: { type: String, required: true },
+  customerId: { type: Schema.Types.ObjectId, ref: "Customer", index: true },
   customer: {
     name: { type: String, required: true, trim: true, maxlength: 160 },
     phone: { type: String, required: true, trim: true, maxlength: 40 },
