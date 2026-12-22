@@ -290,6 +290,7 @@ Event end times must follow start times. Reminder records can be managed through
 - `GET /api/v1/personal/routines` — list routines; optional active=true/false filter.
 - `POST /api/v1/personal/routines` — create daily, weekly or monthly routine definitions.
 - `PATCH /api/v1/personal/routines/:routineId` — update a routine.
+- `POST /api/v1/personal/routines/:routineId/complete` — record a routine completion timestamp.
 - `DELETE /api/v1/personal/routines/:routineId` — pause a routine.
 
 Routine definitions support weekday selection, day of month, local time, timezone and date range. Recurrence evaluation, routine completion history, reminder execution and automated next-occurrence generation are not yet implemented. Note content is stored as text/Markdown; rich-text document editing and file attachments are not included.
