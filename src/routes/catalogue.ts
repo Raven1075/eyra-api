@@ -369,6 +369,7 @@ catalogueRouter.post("/inventory/adjustments", requirePermission("inventory:writ
     return;
   }
   const session = await mongoose.startSession();
+  let lowStockAlert: { sku: string; available: number; reorderLevel: number } | null = null;
   try {
     let result: unknown;
     await session.withTransaction(async () => {
