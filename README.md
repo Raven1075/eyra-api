@@ -134,3 +134,37 @@ Returns the import summary and row-level validation results.
 Commits valid rows in a MongoDB transaction. New SKUs create variants under a matching product title or create a new draft product. Existing SKUs update price/cost/barcode and reconcile stock; stock changes are written to the inventory ledger. Rows with validation errors are skipped. A preview can only be committed once.
 
 **Operational note:** MongoDB must run as a replica set or sharded cluster to support transactions. This API currently processes up to 1,000 rows synchronously; background job processing is a later scale-up task.
+
+## Orders and payments
+
+All order endpoints require a bearer access token and an active workspace selected with `x-workspace-id`.
+
+- `POST /api/v1/orders` creates an order from active product variants, snapshots item names/SKUs/prices, and reserves available inventory transactionally.
+- `GET /api/v1/orders` lists workspace orders with pagination and optional `status` and `paymentStatus` filters.
+- `GET /api/v1/orders/:orderId` returns the order and payment history.
+- `PATCH /api/v1/orders/:orderId/status` updates fulfilment status.
+
+For M-Pesa and card orders, creation records a pending payment; it does not mark the order paid. Cash-on-delivery orders remain unpaid and do not create an online payment record. Stock is reserved at order creation.
+
+### Payment webhook contract
+
+`POST /api/v1/payment-webhooks/:provider`, where provider is `mpesa` or `paystack`.
+
+The current generic adapter expects a SHA-256 HMAC hex digest of the exact raw HTTP request body in `x-eyra-signature`, using `PAYMENTS_WEBHOOK_SECRET`. The JSON body is:
+
+```json
+{
+  "eventId": "provider-unique-event-id",
+  "orderId": "MongoDB order id",
+  "paymentReference": "provider transaction reference",
+  "status": "successful",
+  "amount": 8500,
+  "currency": "KES"
+}
+```
+
+Events are idempotent by provider and event ID. A successful event marks the payment and order paid, converts reserved stock into a sale, and writes inventory ledger entries. A failed event marks the payment failed and releases the reservation. Amount and currency must match the recorded payment.
+
+**Provider integration is not yet production-ready:** this is an internal webhook contract, not a native Paystack or Daraja signature verifier or API client. Do not expose it to providers until provider-specific signature verification, event mapping, replay protection and sandbox tests are implemented. Configure a strong `PAYMENTS_WEBHOOK_SECRET`; never use a client-supplied payment status as proof of payment.
+
+MongoDB transactions require a replica set or sharded cluster.
