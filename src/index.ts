@@ -8,6 +8,7 @@ import { healthRouter } from "./routes/health.js";
 import { authRouter } from "./routes/auth.js";
 import { workspaceRouter } from "./routes/workspaces.js";
 import { accountRouter } from "./routes/account.js";
+import { catalogueRouter } from "./routes/catalogue.js";
 
 async function bootstrap(): Promise<void> {
   await connectDatabase();
@@ -36,6 +37,7 @@ async function bootstrap(): Promise<void> {
   app.use("/api/v1/auth", authLimiter, authRouter);
   app.use("/api/v1/workspaces", workspaceRouter);
   app.use("/api/v1/account", accountRouter);
+  app.use("/api/v1/catalogue", catalogueRouter);
   app.use((_req, res) => res.status(404).json({ error: "Route not found" }));
   app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     console.error("Unhandled request error", error);
