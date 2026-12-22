@@ -261,7 +261,8 @@ personalRouter.patch("/reminders/:reminderId", async (req, res, next) => {
 personalRouter.get("/notes", async (req, res, next) => {
   try {
     const filter: Record<string, unknown> = { workspaceId: req.auth!.workspaceId };
-    if (req.query.archived !== "true") filter.archivedAt = { $exists: false };
+    if (req.query.archived === "true") filter.archivedAt = { $exists: true };
+    else filter.archivedAt = { $exists: false };
     const notes = await PersonalNote.find(filter).sort({ pinnedAt: -1, updatedAt: -1 }).limit(300).lean();
     res.json({ notes });
   } catch (error) { next(error); }
