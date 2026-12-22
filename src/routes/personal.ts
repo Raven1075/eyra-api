@@ -168,6 +168,15 @@ personalRouter.patch("/tasks/:taskId", async (req, res, next) => {
       { $set: update }, { new: true, runValidators: true }
     ).lean();
     if (!task) { sendError(res, 404, "Task not found"); return; }
+    if (task.generatedFromRoutineId) {
+      const latestCompleted = parsed.data.status === "completed"
+        ? task.completedAt
+        : await PersonalTask.findOne({ generatedFromRoutineId: task.generatedFromRoutineId, workspaceId: req.auth!.workspaceId, status: "completed", _id: { $ne: task._id } }).sort({ completedAt: -1 }).select({ completedAt: 1 }).lean();
+      await PersonalRoutine.updateOne(
+        { _id: task.generatedFromRoutineId, workspaceId: req.auth!.workspaceId },
+        { $set: { lastCompletedAt: latestCompleted && "completedAt" in latestCompleted ? latestCompleted.completedAt : null } }
+      );
+    }
     res.json({ task });
   } catch (error) { next(error); }
 });
@@ -337,15 +346,45 @@ personalRouter.patch("/routines/:routineId", async (req, res, next) => {
     res.json({ routine });
   } catch (error) { next(error); }
 });
+personalRouter.get("/routines/:routineId/history", async (req, res, next) => {
+  try {
+    if (!id(req.params.routineId)) { sendError(res, 400, "Invalid routine ID"); return; }
+    const routine = await PersonalRoutine.findOne({ _id: req.params.routineId, workspaceId: req.auth!.workspaceId }).select({ _id: 1 }).lean();
+    if (!routine) { sendError(res, 404, "Routine not found"); return; }
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
+    const filter = { workspaceId: req.auth!.workspaceId, generatedFromRoutineId: routine._id };
+    const [tasks, total, completed] = await Promise.all([
+      PersonalTask.find(filter).sort({ routineOccurrenceKey: -1 }).skip((page - 1) * limit).limit(limit).select({ title: 1, status: 1, dueAt: 1, completedAt: 1, routineOccurrenceKey: 1 }).lean(),
+      PersonalTask.countDocuments(filter),
+      PersonalTask.countDocuments({ ...filter, status: "completed" })
+    ]);
+    res.json({ entries: tasks, summary: { total, completed, pending: total - completed }, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
+  } catch (error) { next(error); }
+});
 personalRouter.post("/routines/:routineId/complete", async (req, res, next) => {
   try {
     if (!id(req.params.routineId)) { sendError(res, 400, "Invalid routine ID"); return; }
-    const routine = await PersonalRoutine.findOneAndUpdate(
-      { _id: req.params.routineId, workspaceId: req.auth!.workspaceId, isActive: true },
-      { $set: { lastCompletedAt: new Date() } }, { new: true }
-    ).lean();
+    const routine = await PersonalRoutine.findOne({ _id: req.params.routineId, workspaceId: req.auth!.workspaceId, isActive: true }).lean();
     if (!routine) { sendError(res, 404, "Active routine not found"); return; }
-    res.json({ routine, message: "Routine completion recorded" });
+    const timezone = routine.timezone || "Africa/Nairobi";
+    let occurrenceKey: string;
+    try {
+      const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+      const get = (type: string) => parts.find(part => part.type === type)?.value ?? "";
+      occurrenceKey = get("year") + "-" + get("month") + "-" + get("day");
+    } catch { sendError(res, 400, "Routine timezone is invalid"); return; }
+    const now = new Date();
+    const task = await PersonalTask.findOneAndUpdate(
+      { workspaceId: req.auth!.workspaceId, generatedFromRoutineId: routine._id, routineOccurrenceKey: occurrenceKey },
+      { $set: { title: routine.title, description: routine.description || "", status: "completed", completedAt: now, dueAt: now } },
+      { new: true, upsert: true, setDefaultsOnInsert: true, runValidators: true }
+    ).lean();
+    const updatedRoutine = await PersonalRoutine.findOneAndUpdate(
+      { _id: routine._id, workspaceId: req.auth!.workspaceId },
+      { $set: { lastCompletedAt: now } }, { new: true }
+    ).lean();
+    res.json({ routine: updatedRoutine, task, message: "Routine completion recorded" });
   } catch (error) { next(error); }
 });
 
