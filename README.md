@@ -41,7 +41,10 @@ Passwords require at least 12 characters. Access tokens are short-lived. Refresh
 - `PATCH /api/v1/workspaces/members/:userId` — owner/admin
 - `DELETE /api/v1/workspaces/members/:userId` — owner/admin
 - `POST /api/v1/workspaces/invitations` — owner/admin; sends a 7-day invitation
+- `GET /api/v1/workspaces/invitations` — owner/admin; list pending, unexpired invitations
+- `DELETE /api/v1/workspaces/invitations/:invitationId` — owner/admin; revoke a pending invitation
 - `POST /api/v1/workspaces/invitations/accept` — authenticated, verified invited account
+- `GET /api/v1/workspaces/audit` — owner/admin; paginated workspace access audit events
 
 Workspace selection is client-side: send the selected workspace ID in the `x-workspace-id` header on workspace-scoped requests. The server verifies active membership; a client cannot gain access by changing the header.
 
@@ -88,6 +91,9 @@ Allowed formats are JPEG, PNG, WebP, AVIF, MP4 and WebM. Maximum declared file s
 - Client-supplied workspace IDs must be checked against active membership.
 - Enforce permissions on the server.
 - Workspace owner membership cannot be changed or revoked through member-management endpoints.
+- Workspace access changes, invitation creation/revocation, member joins, role/permission updates and member revocations are recorded in the workspace audit log.
+- Audit log and invitation management are restricted to owners and administrators. Audit events are workspace-scoped and paginated.
+- Administrators cannot invite or promote another administrator, grant wildcard permissions, or modify/remove an existing administrator. Only the owner can manage administrator access.
 - Ownership transfer is not implemented yet. Invitation acceptance requires the signed-in account email to match the invitation address.
 - Keep the existing M&M Luxe House production backend isolated during EYRA development and migration.
 
