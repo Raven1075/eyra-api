@@ -14,6 +14,7 @@ import { catalogueImportsRouter } from "./routes/catalogueImports.js";
 import { ordersRouter } from "./routes/orders.js";
 import { paymentWebhookRouter } from "./routes/paymentWebhooks.js";
 import { customersRouter } from "./routes/customers.js";
+import { financeRouter } from "./routes/finance.js";
 
 async function bootstrap(): Promise<void> {
   await connectDatabase();
@@ -47,6 +48,7 @@ async function bootstrap(): Promise<void> {
   app.use("/api/v1/catalogue/imports", catalogueImportsRouter);
   app.use("/api/v1/orders", ordersRouter);
   app.use("/api/v1/customers", customersRouter);
+  app.use("/api/v1/finance", financeRouter);
   app.use("/api/v1/payment-webhooks", paymentWebhookRouter);
   app.use((_req, res) => res.status(404).json({ error: "Route not found" }));
   app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
