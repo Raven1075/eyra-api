@@ -50,6 +50,9 @@ All endpoints below require a Bearer access token and an active workspace select
 
 - `GET /api/v1/catalogue/products` — paginated products, variants and stock summary
 - `GET /api/v1/catalogue/products/:productId` — product and variants
+- `PATCH /api/v1/catalogue/products/:productId` — update product details
+- `POST /api/v1/catalogue/products/:productId/publish` — publish a product with an active variant
+- `POST /api/v1/catalogue/products/:productId/archive` — archive a product and its variants
 - `POST /api/v1/catalogue/products` — create a draft product with variants and opening stock
 - `PATCH /api/v1/catalogue/products/:productId` — update product details
 - `POST /api/v1/catalogue/products/:productId/publish` — publish a product with an active variant
@@ -58,7 +61,7 @@ All endpoints below require a Bearer access token and an active workspace select
 - `POST /api/v1/catalogue/inventory/adjustments` — auditable stock adjustment
 - `GET /api/v1/catalogue/inventory/transactions` — inventory ledger
 
-Product creation accepts multiple variants. Each variant has its own SKU, selling/cost price, currency, attributes, opening stock and reorder level. SKU uniqueness is enforced per workspace. Stock adjustments update the balance and append a ledger entry in a MongoDB transaction; use a MongoDB replica set or Atlas deployment that supports transactions.
+Product creation accepts multiple variants. Each variant has its own SKU, selling/cost price, currency, attributes, opening stock and reorder level. SKU uniqueness is enforced per workspace. Product slugs are also unique per workspace. Stock adjustments update the balance and append a ledger entry in a MongoDB transaction; use a MongoDB replica set or Atlas deployment that supports transactions.
 
 Permissions used by these endpoints are `catalogue:read`, `catalogue:write`, `catalogue:publish`, `inventory:read` and `inventory:write`. Workspace owners and administrators have access through the role middleware; other roles need the relevant explicit permission.
 
