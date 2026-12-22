@@ -67,6 +67,22 @@ Product creation accepts multiple variants. Each variant has its own SKU, sellin
 
 Permissions used by these endpoints are `catalogue:read`, `catalogue:write`, `catalogue:publish`, `inventory:read` and `inventory:write`. Workspace owners and administrators have access through the role middleware; other roles need the relevant explicit permission.
 
+## Media storage
+Configure S3-compatible object storage (for example Cloudflare R2) with:
+- `S3_ENDPOINT`
+- `S3_REGION` (use `auto` for R2)
+- `S3_BUCKET`
+- `S3_ACCESS_KEY_ID`
+- `S3_SECRET_ACCESS_KEY`
+- Optional `S3_PUBLIC_BASE_URL` for public asset URLs
+
+Media endpoints (Bearer token and `x-workspace-id` required):
+- `POST /api/v1/media/upload-authorizations` — create a 10-minute signed PUT upload URL
+- `POST /api/v1/media/complete` — verify stored object size and content type
+- `GET /api/v1/media` — list ready media in the current workspace
+
+Allowed formats are JPEG, PNG, WebP, AVIF, MP4 and WebM. Maximum declared file size is 100 MB. The API stores metadata only; the client uploads bytes directly to object storage. Configure bucket CORS to allow the mobile/web app origins and PUT requests. Public URL delivery and image/video transformations depend on the chosen storage/CDN configuration.
+
 ## Workspace security
 - Business resources must be scoped by `workspaceId` and, where applicable, `shopId`.
 - Client-supplied workspace IDs must be checked against active membership.
