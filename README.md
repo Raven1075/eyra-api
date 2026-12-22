@@ -54,6 +54,8 @@ All endpoints below require a Bearer access token and an active workspace select
 - `POST /api/v1/catalogue/products/:productId/publish` — publish a product with an active variant
 - `POST /api/v1/catalogue/products/:productId/archive` — archive a product and its variants
 - `POST /api/v1/catalogue/products` — create a draft product with variants and opening stock
+- `POST /api/v1/catalogue/products/:productId/variants` — add an independently managed variant
+- `PATCH /api/v1/catalogue/variants/:variantId` — update variant SKU, attributes, pricing or status
 - `PATCH /api/v1/catalogue/products/:productId` — update product details
 - `POST /api/v1/catalogue/products/:productId/publish` — publish a product with an active variant
 - `POST /api/v1/catalogue/products/:productId/archive` — archive product and variants
