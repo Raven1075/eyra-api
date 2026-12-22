@@ -12,7 +12,11 @@ export const authenticate: RequestHandler = (req, res, next) => {
     return;
   }
   try {
-    const claims = jwt.verify(header.slice(7), env.JWT_ACCESS_SECRET) as Claims;
+    const claims = jwt.verify(header.slice(7), env.JWT_ACCESS_SECRET, {
+      issuer: "eyra-api",
+      audience: "eyra-mobile",
+      algorithms: ["HS256"]
+    }) as Claims;
     if (claims.typ !== "access" || !mongoose.isValidObjectId(claims.sub)) {
       res.status(401).json({ error: "Invalid access token" });
       return;
