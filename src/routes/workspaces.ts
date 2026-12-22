@@ -156,18 +156,19 @@ workspaceRouter.post("/invitations/accept", async (req, res, next) => {
       res.status(403).json({ error: "A verified active account is required" });
       return;
     }
-    const invitation = await WorkspaceInvitation.findOneAndUpdate({
+    const invitationQuery = {
       tokenHash: hashInvitationToken(parsed.data.token),
       email: user.email.toLowerCase(),
       acceptedAt: { $exists: false },
       revokedAt: { $exists: false },
       expiresAt: { $gt: new Date() }
-    }, { $set: { acceptedAt: new Date() } }, { new: true });
-    if (!invitation) {
+    };
+    const pendingInvitation = await WorkspaceInvitation.findOne(invitationQuery);
+    if (!pendingInvitation) {
       res.status(400).json({ error: "Invalid, expired, revoked, or email-mismatched invitation" });
       return;
     }
-    const workspace = await Workspace.findOne({ _id: invitation.workspaceId, status: "active" }).select("_id name type settings");
+    const workspace = await Workspace.findOne({ _id: pendingInvitation.workspaceId, status: "active" }).select("_id name type settings");
     if (!workspace) {
       res.status(400).json({ error: "Workspace is no longer available" });
       return;
@@ -177,6 +178,15 @@ workspaceRouter.post("/invitations/accept", async (req, res, next) => {
     });
     if (existing?.status === "active") {
       res.status(409).json({ error: "You are already a member of this workspace" });
+      return;
+    }
+    const invitation = await WorkspaceInvitation.findOneAndUpdate(
+      { ...invitationQuery, _id: pendingInvitation._id },
+      { $set: { acceptedAt: new Date() } },
+      { new: true }
+    );
+    if (!invitation) {
+      res.status(409).json({ error: "Invitation has already been used" });
       return;
     }
     await WorkspaceMembership.findOneAndUpdate(
