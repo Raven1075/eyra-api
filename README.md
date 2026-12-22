@@ -183,3 +183,18 @@ All customer endpoints require a bearer access token and an active workspace sel
 New orders automatically find or create a customer using the normalized phone number and link the order to that customer. The order retains its own customer and delivery snapshot so historical receipts and fulfilment details do not change when the customer profile is edited. The CRM order count includes all created orders, regardless of payment state; it is not a paid-sales metric.
 
 Customer read and write operations use `customers:read` and `customers:write`. Workspace owners and administrators have access through the existing role middleware; other roles require the relevant explicit permission.
+
+
+## Finance and business analytics
+
+All finance endpoints require authentication and an active workspace. They use `finance:read` or `finance:write`; workspace owners and administrators have access through the role middleware.
+
+- `GET /api/v1/finance/summary` — paid sales grouped by currency, order counts and value by payment status, expenses grouped by currency and paid/unpaid status, payment totals by provider/status/currency, and top products by paid order sales.
+- `GET /api/v1/finance/payments` — paginated payment ledger; optional `status` and `provider` filters.
+- `GET /api/v1/finance/expenses` — paginated expense ledger; optional `category`, `status`, `from` and `to` filters.
+- `POST /api/v1/finance/expenses` — record an expense.
+- `PATCH /api/v1/finance/expenses/:expenseId` — update an expense.
+
+The summary accepts optional ISO date filters, for example `?from=2026-01-01&to=2026-01-31`. Sales are based only on orders whose payment status is confirmed as paid; pending or failed payment requests are not counted as revenue. Expense reports distinguish paid and unpaid records. Payment listing is read-only: these endpoints cannot manually mark a payment as successful.
+
+**Accounting limitations:** the current reports are operational summaries, not statutory accounts or a complete profit-and-loss statement. Product cost of goods sold, tax treatment, refunds and provider settlement reconciliation are not yet calculated as accounting adjustments. Do not treat sales minus expenses as net profit.
