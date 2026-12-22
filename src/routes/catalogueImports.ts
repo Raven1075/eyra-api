@@ -208,7 +208,7 @@ catalogueImportsRouter.post("/:importId/commit", requirePermission("catalogue:wr
           quantityOnHand: Number(data.stock), quantityReserved: 0, reorderLevel: Number(data.reorderLevel ?? 0)
         }], { session });
         if (Number(data.stock) > 0) await InventoryTransaction.create([{
-          workspaceId: req.auth!.workspaceId, variantId: variant._id, type: "adjustment",
+          workspaceId: req.auth!.workspaceId, variantId: variant!._id, type: "adjustment",
           quantityChange: Number(data.stock), quantityAfter: Number(data.stock),
           reason: "Catalogue import opening stock", reference: batch.id, performedBy: req.auth!.userId
         }], { session });
