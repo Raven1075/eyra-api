@@ -1,9 +1,13 @@
 import { Router } from "express";
+import { createHash, randomBytes } from "node:crypto";
 import mongoose from "mongoose";
 import { z } from "zod";
 import { Workspace } from "../models/Workspace.js";
 import { WorkspaceMembership } from "../models/WorkspaceMembership.js";
 import { User } from "../models/User.js";
+import { WorkspaceInvitation } from "../models/WorkspaceInvitation.js";
+import { sendAccountEmail } from "../services/email.js";
+import { env } from "../config/env.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { requireWorkspace, requireRoles } from "../middleware/workspaceAccess.js";
 
@@ -13,6 +17,13 @@ const createSchema = z.object({
   currency: z.string().trim().length(3).default("KES"),
   timezone: z.string().trim().min(3).max(80).default("Africa/Nairobi")
 });
+const inviteSchema = z.object({
+  email: z.string().trim().email().max(254),
+  role: z.enum(["admin", "manager", "staff", "viewer"]),
+  permissions: z.array(z.string().trim().min(2).max(80)).max(40).default([])
+});
+const inviteTokenSchema = z.object({ token: z.string().min(32).max(256) });
+const hashInvitationToken = (token: string) => createHash("sha256").update(token).digest("hex");
 const roleSchema = z.object({
   role: z.enum(["admin", "manager", "staff", "viewer"]),
   permissions: z.array(z.string().trim().min(2).max(80)).max(40).default([])
@@ -79,6 +90,104 @@ workspaceRouter.post("/", async (req, res, next) => {
         id: workspace.id, name: workspace.name, type: workspace.type,
         role: "owner", settings: workspace.settings
       }
+    });
+  } catch (error) { next(error); }
+});
+
+
+workspaceRouter.post("/invitations", requireWorkspace, requireRoles("owner", "admin"), async (req, res, next) => {
+  try {
+    const parsed = inviteSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid invitation details", details: parsed.error.flatten() });
+      return;
+    }
+    if (req.membership!.role === "admin" &&
+      (parsed.data.role === "admin" || parsed.data.permissions.includes("*"))) {
+      res.status(403).json({ error: "Administrators cannot invite another administrator or grant wildcard permissions" });
+      return;
+    }
+    const email = parsed.data.email.toLowerCase();
+    const existingUser = await User.findOne({ email, status: "active" }).select("_id");
+    if (existingUser) {
+      const existingMembership = await WorkspaceMembership.findOne({
+        workspaceId: req.auth!.workspaceId, userId: existingUser._id, status: "active"
+      });
+      if (existingMembership) {
+        res.status(409).json({ error: "This user is already a workspace member" });
+        return;
+      }
+    }
+    const workspace = await Workspace.findById(req.auth!.workspaceId).select("name");
+    if (!workspace) {
+      res.status(404).json({ error: "Workspace not found" });
+      return;
+    }
+    const rawToken = randomBytes(32).toString("base64url");
+    await WorkspaceInvitation.updateMany({
+      workspaceId: req.auth!.workspaceId, email,
+      acceptedAt: { $exists: false }, revokedAt: { $exists: false }
+    }, { $set: { revokedAt: new Date() } });
+    await WorkspaceInvitation.create({
+      workspaceId: req.auth!.workspaceId,
+      email,
+      role: parsed.data.role,
+      permissions: parsed.data.permissions,
+      tokenHash: hashInvitationToken(rawToken),
+      invitedBy: req.auth!.userId,
+      expiresAt: new Date(Date.now() + 7 * 86400000)
+    });
+    const link = `${env.APP_URL.replace(/\/$/, "")}/accept-invitation?token=${encodeURIComponent(rawToken)}`;
+    await sendAccountEmail(email, `Invitation to join ${workspace.name} on EYRA`,
+      `<p>You have been invited to join <strong>${workspace.name}</strong> on EYRA.</p><p><a href="${link}">Accept invitation</a></p><p>This invitation expires in 7 days.</p>`);
+    res.status(201).json({ message: "Invitation sent", email, role: parsed.data.role, expiresInDays: 7 });
+  } catch (error) { next(error); }
+});
+
+workspaceRouter.post("/invitations/accept", async (req, res, next) => {
+  try {
+    const parsed = inviteTokenSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid or expired invitation" });
+      return;
+    }
+    const user = await User.findOne({ _id: req.auth!.userId, status: "active", emailVerifiedAt: { $exists: true } });
+    if (!user) {
+      res.status(403).json({ error: "A verified active account is required" });
+      return;
+    }
+    const invitation = await WorkspaceInvitation.findOneAndUpdate({
+      tokenHash: hashInvitationToken(parsed.data.token),
+      email: user.email.toLowerCase(),
+      acceptedAt: { $exists: false },
+      revokedAt: { $exists: false },
+      expiresAt: { $gt: new Date() }
+    }, { $set: { acceptedAt: new Date() } }, { new: true });
+    if (!invitation) {
+      res.status(400).json({ error: "Invalid, expired, revoked, or email-mismatched invitation" });
+      return;
+    }
+    const workspace = await Workspace.findOne({ _id: invitation.workspaceId, status: "active" }).select("_id name type settings");
+    if (!workspace) {
+      res.status(400).json({ error: "Workspace is no longer available" });
+      return;
+    }
+    const existing = await WorkspaceMembership.findOne({
+      workspaceId: workspace._id, userId: user._id
+    });
+    if (existing?.status === "active") {
+      res.status(409).json({ error: "You are already a member of this workspace" });
+      return;
+    }
+    await WorkspaceMembership.findOneAndUpdate(
+      { workspaceId: workspace._id, userId: user._id },
+      { $set: { role: invitation.role, permissions: invitation.permissions, status: "active" } },
+      { upsert: true, new: true, runValidators: true }
+    );
+    res.json({
+      message: "Workspace invitation accepted",
+      workspace: { id: workspace.id, name: workspace.name, type: workspace.type, settings: workspace.settings },
+      role: invitation.role
     });
   } catch (error) { next(error); }
 });
