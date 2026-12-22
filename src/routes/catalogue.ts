@@ -164,7 +164,7 @@ catalogueRouter.post("/products/:productId/variants", requirePermission("catalog
     return;
   }
   const session = await mongoose.startSession();
-  let lowStockAlert: { sku: string; available: number; reorderLevel: number } | null = null;
+  const lowStockAlerts: Array<{ sku: string; available: number; reorderLevel: number }> = [];
   try {
     let result: unknown;
     await session.withTransaction(async () => {
@@ -405,7 +405,7 @@ catalogueRouter.post("/inventory/adjustments", requirePermission("inventory:writ
       }], { session });
       const available = balance.quantityOnHand - balance.quantityReserved;
       if (previousBalance && previousAvailable > balance.reorderLevel && available <= balance.reorderLevel) {
-        lowStockAlert = { sku: variant.sku, available, reorderLevel: balance.reorderLevel };
+        lowStockAlerts.push({ sku: variant.sku, available, reorderLevel: balance.reorderLevel });
       }
       result = {
         balance: {
@@ -417,12 +417,13 @@ catalogueRouter.post("/inventory/adjustments", requirePermission("inventory:writ
         transaction
       };
     });
-    if (lowStockAlert) {
+    if (lowStockAlerts.length > 0) {
+      const alert = lowStockAlerts[0]!;
       void notifyWorkspace({
         workspaceId: req.auth!.workspaceId!, category: "inventory", type: "inventory.low_stock",
         title: "Low stock alert",
-        body: `SKU ${lowStockAlert.sku} has ${lowStockAlert.available} available; reorder level is ${lowStockAlert.reorderLevel}.`,
-        data: { sku: lowStockAlert.sku, available: lowStockAlert.available, reorderLevel: lowStockAlert.reorderLevel }
+        body: `SKU ${alert.sku} has ${alert.available} available; reorder level is ${alert.reorderLevel}.`,
+        data: { sku: alert.sku, available: alert.available, reorderLevel: alert.reorderLevel }
       }).catch(error => console.error("Low stock notification failed", error));
     }
     res.json(result);
