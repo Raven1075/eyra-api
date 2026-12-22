@@ -150,7 +150,7 @@ workspaceRouter.patch("/members/:userId", requireWorkspace, requireRoles("owner"
       res.status(403).json({ error: "Ownership cannot be changed through this endpoint" });
       return;
     }
-    if (req.membership!.role === "admin" && target.role === "admin") {
+    if (req.membership!.role === "admin" && (target.role === "admin" || parsed.data.role === "admin" || parsed.data.permissions.includes("*"))) {
       res.status(403).json({ error: "Only the workspace owner can modify an administrator" });
       return;
     }
