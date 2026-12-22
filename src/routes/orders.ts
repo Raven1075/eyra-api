@@ -80,6 +80,7 @@ ordersRouter.post("/", requirePermission("orders:write"), async (req, res, next)
         paymentStatus: input.data.paymentMethod === "cash_on_delivery" ? "unpaid" : "pending",
         status: "new", notes: input.data.notes, createdBy: req.auth!.userId, updatedBy: req.auth!.userId
       }], { session });
+      if (!order) throw Object.assign(new Error("Order creation failed"), { status: 500 });
       if (input.data.paymentMethod !== "cash_on_delivery") {
         await Payment.create([{
           workspaceId: req.auth!.workspaceId, orderId: order._id,
