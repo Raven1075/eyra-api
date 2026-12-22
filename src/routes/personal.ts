@@ -319,6 +319,46 @@ personalRouter.get("/routines", async (req, res, next) => {
     res.json({ routines });
   } catch (error) { next(error); }
 });
+personalRouter.get("/routines/analytics/summary", async (req, res, next) => {
+  try {
+    const routines = await PersonalRoutine.find({ workspaceId: req.auth!.workspaceId }).sort({ createdAt: -1 }).limit(200).lean();
+    const now = new Date();
+    const results = await Promise.all(routines.map(async routine => {
+      const timezone = routine.timezone || "Africa/Nairobi";
+      const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+      const get = (type: string) => parts.find(part => part.type === type)?.value ?? "";
+      const todayKey = get("year") + "-" + get("month") + "-" + get("day");
+      const today = new Date(todayKey + "T00:00:00.000Z");
+      const start = new Date(today); start.setUTCDate(start.getUTCDate() - 89);
+      const startKey = start.toISOString().slice(0, 10);
+      const startsKey = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(routine.startsAt));
+      const endsKey = routine.endsAt ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(routine.endsAt)) : null;
+      const expected: string[] = [];
+      for (let cursor = new Date(start); cursor <= today; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
+        const key = cursor.toISOString().slice(0, 10);
+        if (key < startsKey || (endsKey && key > endsKey)) continue;
+        const weekday = cursor.getUTCDay();
+        const day = cursor.getUTCDate();
+        if (routine.frequency === "weekly" && !(routine.daysOfWeek ?? []).includes(weekday)) continue;
+        if (routine.frequency === "monthly" && routine.dayOfMonth !== day) continue;
+        expected.push(key);
+      }
+      const tasks = await PersonalTask.find({ workspaceId: req.auth!.workspaceId, generatedFromRoutineId: routine._id, routineOccurrenceKey: { $gte: startKey, $lte: todayKey } }).select({ routineOccurrenceKey: 1, status: 1 }).lean();
+      const completed = new Set(tasks.filter(task => task.status === "completed").map(task => task.routineOccurrenceKey));
+      const last30 = expected.filter(key => key >= new Date(today.getTime() - 29 * 86400000).toISOString().slice(0, 10));
+      let currentStreak = 0;
+      for (let i = expected.length - 1; i >= 0; i--) {
+        if (!completed.has(expected[i])) break;
+        currentStreak++;
+      }
+      let bestStreak = 0, run = 0;
+      for (const key of expected) { if (completed.has(key)) { run++; bestStreak = Math.max(bestStreak, run); } else run = 0; }
+      const completed30 = last30.filter(key => completed.has(key)).length;
+      return { routineId: String(routine._id), title: routine.title, frequency: routine.frequency, isActive: routine.isActive, scheduled30: last30.length, completed30, completionRate30: last30.length ? Math.round(completed30 / last30.length * 100) : 0, currentStreak, bestStreak90: bestStreak };
+    }));
+    res.json({ analytics: results, periodDays: 30, streakWindowDays: 90 });
+  } catch (error) { next(error); }
+});
 personalRouter.post("/routines", async (req, res, next) => {
   try {
     const parsed = routineInput.safeParse(req.body);
