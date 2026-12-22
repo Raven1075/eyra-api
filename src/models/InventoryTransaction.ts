@@ -9,7 +9,8 @@ const inventoryTransactionSchema = new Schema({
   quantityAfter: { type: Number, required: true, min: 0 },
   reason: { type: String, trim: true, maxlength: 500 },
   reference: { type: String, trim: true, maxlength: 120 },
-  performedBy: { type: Schema.Types.ObjectId, ref: "User", required: true }
+  performedBy: { type: Schema.Types.ObjectId, ref: "User" },
+  actor: { type: String, enum: ["user", "provider", "system"], default: "user" }
 }, { timestamps: true, versionKey: false });
 
 inventoryTransactionSchema.index({ workspaceId: 1, createdAt: -1 });
