@@ -1,0 +1,44 @@
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import rateLimit from "express-rate-limit";
+import { env } from "./config/env.js";
+import { connectDatabase, disconnectDatabase } from "./config/database.js";
+import { healthRouter } from "./routes/health.js";
+
+async function bootstrap(): Promise<void> {
+  await connectDatabase();
+  const app = express();
+  app.disable("x-powered-by");
+  app.use(helmet());
+  app.use(cors({ origin: env.corsOrigins, credentials: true }));
+  app.use(express.json({ limit: "1mb" }));
+  app.use(rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 300,
+    standardHeaders: "draft-8",
+    legacyHeaders: false
+  }));
+
+  app.get("/", (_req, res) => res.json({ service: "EYRA API", version: "0.1.0" }));
+  app.use("/api/v1/health", healthRouter);
+  app.use((_req, res) => res.status(404).json({ error: "Route not found" }));
+  app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    console.error("Unhandled request error", error);
+    res.status(500).json({ error: "Internal server error" });
+  });
+
+  const server = app.listen(env.PORT, () => console.info(`EYRA API listening on port ${env.PORT}`));
+  const shutdown = async () => {
+    server.close(async () => {
+      await disconnectDatabase();
+      process.exit(0);
+    });
+  };
+  process.on("SIGTERM", () => void shutdown());
+  process.on("SIGINT", () => void shutdown());
+}
+bootstrap().catch(error => {
+  console.error("Failed to start EYRA API", error);
+  process.exit(1);
+});
