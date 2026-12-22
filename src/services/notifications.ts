@@ -12,20 +12,33 @@ type NotificationInput = {
   body: string;
   data?: Record<string, unknown>;
   excludeUserId?: Types.ObjectId;
+  recipientUserId?: Types.ObjectId;
   session?: ClientSession;
 };
 
 export async function notifyWorkspace(input: NotificationInput): Promise<void> {
   const members = await WorkspaceMembership.find({
     workspaceId: input.workspaceId, status: "active",
-    ...(input.excludeUserId ? { userId: { $ne: input.excludeUserId } } : {})
+    ...(input.excludeUserId ? { userId: { $ne: input.excludeUserId } } : {}),
+    ...(input.recipientUserId ? { userId: input.recipientUserId } : {})
   }).select("userId role permissions").session(input.session ?? null).lean();
-  if (!members.length) return;
+  const permissionByCategory: Record<Category, string[]> = {
+    orders: ["orders:read"], payments: ["finance:read", "orders:read"],
+    inventory: ["inventory:read"], delivery: ["delivery:read", "orders:read"],
+    workspace: [], personal: []
+  };
+  const permitted = members.filter(member => {
+    if (member.role === "owner" || member.role === "admin") return true;
+    if (input.category === "workspace") return false;
+    if (input.category === "personal") return Boolean(input.recipientUserId);
+    return permissionByCategory[input.category].some(permission => (member.permissions ?? []).includes(permission));
+  });
+  if (!permitted.length) return;
   const preferences = await NotificationPreference.find({
-    workspaceId: input.workspaceId, userId: { $in: members.map(member => member.userId) }
+    workspaceId: input.workspaceId, userId: { $in: permitted.map(member => member.userId) }
   }).session(input.session ?? null).lean();
   const preferenceByUser = new Map(preferences.map(item => [item.userId.toString(), item]));
-  const recipients = members.filter(member => {
+  const recipients = permitted.filter(member => {
     const pref = preferenceByUser.get(member.userId.toString());
     return pref?.categories?.[input.category] !== false;
   });
