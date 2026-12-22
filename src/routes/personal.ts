@@ -328,6 +328,7 @@ personalRouter.get("/routines/analytics/summary", async (req, res, next) => {
       const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
       const get = (type: string) => parts.find(part => part.type === type)?.value ?? "";
       const todayKey = get("year") + "-" + get("month") + "-" + get("day");
+      const localTime = get("hour") + ":" + get("minute");
       const today = new Date(todayKey + "T00:00:00.000Z");
       const start = new Date(today); start.setUTCDate(start.getUTCDate() - 89);
       const startKey = start.toISOString().slice(0, 10);
@@ -341,6 +342,7 @@ personalRouter.get("/routines/analytics/summary", async (req, res, next) => {
         const day = cursor.getUTCDate();
         if (routine.frequency === "weekly" && !(routine.daysOfWeek ?? []).includes(weekday)) continue;
         if (routine.frequency === "monthly" && routine.dayOfMonth !== day) continue;
+        if (key === todayKey && routine.timeOfDay && localTime < routine.timeOfDay) continue;
         expected.push(key);
       }
       const tasks = await PersonalTask.find({ workspaceId: req.auth!.workspaceId, generatedFromRoutineId: routine._id, routineOccurrenceKey: { $gte: startKey, $lte: todayKey } }).select({ routineOccurrenceKey: 1, status: 1 }).lean();
