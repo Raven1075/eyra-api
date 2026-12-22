@@ -178,12 +178,12 @@ catalogueRouter.post("/products/:productId/variants", requirePermission("catalog
         createdBy: req.auth!.userId, updatedBy: req.auth!.userId
       }], { session });
       const [balance] = await InventoryBalance.create([{
-        workspaceId: req.auth!.workspaceId, variantId: variant._id,
+        workspaceId: req.auth!.workspaceId, variantId: variant!._id,
         quantityOnHand: data.openingStock, quantityReserved: 0, reorderLevel: data.reorderLevel
       }], { session });
       if (data.openingStock > 0) {
         await InventoryTransaction.create([{
-          workspaceId: req.auth!.workspaceId, variantId: variant._id,
+          workspaceId: req.auth!.workspaceId, variantId: variant!._id,
           type: "adjustment", quantityChange: data.openingStock,
           quantityAfter: data.openingStock, reason: "Opening stock",
           performedBy: req.auth!.userId
@@ -329,18 +329,18 @@ catalogueRouter.post("/products", requirePermission("catalogue:write"), async (r
         createdBy: req.auth!.userId, updatedBy: req.auth!.userId
       }], { session });
       const variants = await ProductVariant.create(data.variants.map(v => ({
-        workspaceId: req.auth!.workspaceId, productId: product._id,
+        workspaceId: req.auth!.workspaceId, productId: product!._id,
         sku: v.sku, barcode: v.barcode, label: v.label, attributes: v.attributes,
         sellingPrice: v.sellingPrice, costPrice: v.costPrice, currency: v.currency,
         createdBy: req.auth!.userId, updatedBy: req.auth!.userId
       })), { session });
       const balances = data.variants.map((v, i) => ({
-        workspaceId: req.auth!.workspaceId, variantId: variants[i]._id,
+        workspaceId: req.auth!.workspaceId, variantId: variants[i]!._id,
         quantityOnHand: v.openingStock, quantityReserved: 0, reorderLevel: v.reorderLevel
       }));
       await InventoryBalance.create(balances, { session });
       const ledger = data.variants.map((v, i) => ({
-        workspaceId: req.auth!.workspaceId, variantId: variants[i]._id,
+        workspaceId: req.auth!.workspaceId, variantId: variants[i]!._id,
         type: "adjustment", quantityChange: v.openingStock,
         quantityAfter: v.openingStock, reason: "Opening stock",
         performedBy: req.auth!.userId
