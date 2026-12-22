@@ -136,6 +136,102 @@ catalogueRouter.post("/products/:productId/archive", requirePermission("catalogu
   } catch (error) { next(error); }
 });
 
+
+const addVariantSchema = variantSchema.omit({ openingStock: true, reorderLevel: true }).extend({
+  openingStock: z.number().int().min(0).default(0),
+  reorderLevel: z.number().int().min(0).default(0)
+});
+const variantUpdateSchema = z.object({
+  sku: z.string().trim().min(1).max(80).optional(),
+  barcode: z.string().trim().max(100).optional(),
+  label: z.string().trim().max(120).optional(),
+  attributes: z.record(z.string(), z.string().max(80)).optional(),
+  sellingPrice: z.number().finite().min(0).optional(),
+  costPrice: z.number().finite().min(0).optional(),
+  currency: z.string().trim().length(3).optional(),
+  status: z.enum(["active", "archived"]).optional()
+}).strict();
+
+catalogueRouter.post("/products/:productId/variants", requirePermission("catalogue:write"), async (req, res, next) => {
+  const parsed = addVariantSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid variant details", details: parsed.error.flatten() });
+    return;
+  }
+  const session = await mongoose.startSession();
+  try {
+    let result: unknown;
+    await session.withTransaction(async () => {
+      const product = await Product.findOne({
+        _id: req.params.productId, workspaceId: req.auth!.workspaceId, status: { $ne: "archived" }
+      }).session(session);
+      if (!product) throw Object.assign(new Error("Product not found"), { status: 404 });
+      const data = parsed.data;
+      const [variant] = await ProductVariant.create([{
+        workspaceId: req.auth!.workspaceId, productId: product._id,
+        sku: data.sku, barcode: data.barcode, label: data.label, attributes: data.attributes,
+        sellingPrice: data.sellingPrice, costPrice: data.costPrice, currency: data.currency,
+        createdBy: req.auth!.userId, updatedBy: req.auth!.userId
+      }], { session });
+      const [balance] = await InventoryBalance.create([{
+        workspaceId: req.auth!.workspaceId, variantId: variant._id,
+        quantityOnHand: data.openingStock, quantityReserved: 0, reorderLevel: data.reorderLevel
+      }], { session });
+      if (data.openingStock > 0) {
+        await InventoryTransaction.create([{
+          workspaceId: req.auth!.workspaceId, variantId: variant._id,
+          type: "adjustment", quantityChange: data.openingStock,
+          quantityAfter: data.openingStock, reason: "Opening stock",
+          performedBy: req.auth!.userId
+        }], { session });
+      }
+      result = { variant, balance };
+    });
+    res.status(201).json(result);
+  } catch (error) {
+    if ((error as { code?: number }).code === 11000) {
+      res.status(409).json({ error: "SKU already exists in this workspace" });
+      return;
+    }
+    const status = (error as { status?: number }).status;
+    if (status) {
+      res.status(status).json({ error: (error as Error).message });
+      return;
+    }
+    next(error);
+  } finally { await session.endSession(); }
+});
+
+catalogueRouter.patch("/variants/:variantId", requirePermission("catalogue:write"), async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.variantId)) {
+      res.status(400).json({ error: "Invalid variant ID" });
+      return;
+    }
+    const parsed = variantUpdateSchema.safeParse(req.body);
+    if (!parsed.success || Object.keys(parsed.data ?? {}).length === 0) {
+      res.status(400).json({ error: "Provide valid variant fields to update" });
+      return;
+    }
+    const variant = await ProductVariant.findOneAndUpdate(
+      { _id: req.params.variantId, workspaceId: req.auth!.workspaceId },
+      { $set: { ...parsed.data, updatedBy: req.auth!.userId } },
+      { new: true, runValidators: true }
+    );
+    if (!variant) {
+      res.status(404).json({ error: "Variant not found" });
+      return;
+    }
+    res.json({ variant });
+  } catch (error) {
+    if ((error as { code?: number }).code === 11000) {
+      res.status(409).json({ error: "SKU already exists in this workspace" });
+      return;
+    }
+    next(error);
+  }
+});
+
 catalogueRouter.get("/products", requirePermission("catalogue:read"), async (req, res, next) => {
   try {
     const page = Math.max(1, Number(req.query.page) || 1);
