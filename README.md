@@ -168,3 +168,18 @@ Events are idempotent by provider and event ID. A successful event marks the pay
 **Provider integration is not yet production-ready:** this is an internal webhook contract, not a native Paystack or Daraja signature verifier or API client. Do not expose it to providers until provider-specific signature verification, event mapping, replay protection and sandbox tests are implemented. Configure a strong `PAYMENTS_WEBHOOK_SECRET`; never use a client-supplied payment status as proof of payment.
 
 MongoDB transactions require a replica set or sharded cluster.
+
+
+## Customer management and CRM
+
+All customer endpoints require a bearer access token and an active workspace selected with `x-workspace-id`. Customer records are isolated by workspace; phone numbers are normalized for duplicate detection within each workspace.
+
+- `GET /api/v1/customers` — paginated customer directory; supports a `search` query across name, phone and email.
+- `POST /api/v1/customers` — create a customer with optional email, saved addresses and tags.
+- `GET /api/v1/customers/:customerId` — customer profile, up to 100 most recent linked orders, and their payment records.
+- `PATCH /api/v1/customers/:customerId` — update contact details, addresses or tags.
+- `POST /api/v1/customers/:customerId/notes` — append an internal customer note with author and timestamp.
+
+New orders automatically find or create a customer using the normalized phone number and link the order to that customer. The order retains its own customer and delivery snapshot so historical receipts and fulfilment details do not change when the customer profile is edited. The CRM order count includes all created orders, regardless of payment state; it is not a paid-sales metric.
+
+Customer read and write operations use `customers:read` and `customers:write`. Workspace owners and administrators have access through the existing role middleware; other roles require the relevant explicit permission.
