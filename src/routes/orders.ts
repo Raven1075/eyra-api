@@ -26,6 +26,7 @@ ordersRouter.post("/", requirePermission("orders:write"), async (req, res, next)
   }).safeParse(req.body);
   if (!input.success) { res.status(400).json({ error: "Invalid order", details: input.error.flatten() }); return; }
   const session = await mongoose.startSession();
+  const lowStockItems: Array<{ sku: string; available: number; reorderLevel: number }> = [];
   try {
     let created: any;
     await session.withTransaction(async () => {
@@ -42,6 +43,10 @@ ordersRouter.post("/", requirePermission("orders:write"), async (req, res, next)
         }
         balance.quantityReserved += item.quantity;
         await balance.save({ session });
+        const availableAfterReservation = balance.quantityOnHand - balance.quantityReserved;
+        if (availableAfterReservation <= balance.reorderLevel) {
+          lowStockItems.push({ sku: variant.sku, available: availableAfterReservation, reorderLevel: balance.reorderLevel });
+        }
         await InventoryTransaction.create([{
           workspaceId: req.auth!.workspaceId, variantId: variant._id, type: "reservation",
           quantityChange: 0, quantityAfter: balance.quantityOnHand,
@@ -107,6 +112,15 @@ ordersRouter.post("/", requirePermission("orders:write"), async (req, res, next)
       title: "New order received", body: `Order ${created.orderNumber} was created for ${created.currency} ${created.total.toLocaleString()}.`,
       data: { orderId: created._id.toString(), orderNumber: created.orderNumber }
     }).catch(error => console.error("Order notification failed", error));
+    if (lowStockItems.length) {
+      const uniqueItems = [...new Map(lowStockItems.map(item => [item.sku, item])).values()];
+      void notifyWorkspace({
+        workspaceId: req.auth!.workspaceId!, category: "inventory", type: "inventory.low_stock",
+        title: "Low stock alert",
+        body: uniqueItems.map(item => `${item.sku}: ${item.available} available (reorder at ${item.reorderLevel})`).join("; ").slice(0, 500),
+        data: { orderId: created._id.toString(), items: uniqueItems }
+      }).catch(error => console.error("Order low-stock notification failed", error));
+    }
     res.status(201).json({ order: created });
   } catch (error) {
     const status = (error as { status?: number }).status;
