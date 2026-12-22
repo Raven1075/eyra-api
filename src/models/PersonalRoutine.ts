@@ -12,7 +12,8 @@ const personalRoutineSchema = new Schema({
   startsAt: { type: Date, required: true },
   endsAt: Date,
   isActive: { type: Boolean, default: true, index: true },
-  lastCompletedAt: Date
+  lastCompletedAt: Date,
+  lastGeneratedAt: Date
 }, { timestamps: true, versionKey: false });
 personalRoutineSchema.index({ workspaceId: 1, isActive: 1, frequency: 1 });
 export const PersonalRoutine = model("PersonalRoutine", personalRoutineSchema);
