@@ -10,6 +10,7 @@ const schema = z.object({
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
   APP_URL: z.string().url().default("http://localhost:8081"),
   RESEND_API_KEY: z.string().optional(),
+  PAYMENTS_WEBHOOK_SECRET: z.string().min(32).optional(),
   S3_ENDPOINT: z.string().url().optional(),
   S3_REGION: z.string().default("auto"),
   S3_BUCKET: z.string().optional(),
