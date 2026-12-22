@@ -144,7 +144,7 @@ workspaceRouter.post("/invitations", requireWorkspace, requireRoles("owner", "ad
       action: "workspace.invitation.created", targetType: "invitation",
       targetId: invitation._id, metadata: { email, role: parsed.data.role, permissions: parsed.data.permissions }
     });
-    const link = `${env.APP_URL.replace(/\/$/, "")}/accept-invitation?token=${encodeURIComponent(rawToken)}`;
+    const link = `${(env.APP_URL ?? "http://localhost:8081").replace(/\/$/, "")}/accept-invitation?token=${encodeURIComponent(rawToken)}`;
     void notifyWorkspace({
       workspaceId: req.auth!.workspaceId!, category: "workspace", type: "workspace.invitation.created",
       title: "Workspace invitation created", body: `An invitation was created for ${email}.`,
