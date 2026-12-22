@@ -34,6 +34,10 @@ const taskInput = z.object({
   startAt: date.nullable().optional(),
   reminderAt: date.nullable().optional(),
   tags: z.array(z.string().trim().min(1).max(40)).max(30).optional(),
+  checklist: z.array(z.object({
+    title: z.string().trim().min(1).max(200),
+    completedAt: date.optional()
+  }).strict()).max(100).optional(),
   sortOrder: z.number().finite().optional()
 }).strict();
 const eventInput = z.object({
@@ -332,6 +336,18 @@ personalRouter.patch("/routines/:routineId", async (req, res, next) => {
     res.json({ routine });
   } catch (error) { next(error); }
 });
+personalRouter.post("/routines/:routineId/complete", async (req, res, next) => {
+  try {
+    if (!id(req.params.routineId)) { sendError(res, 400, "Invalid routine ID"); return; }
+    const routine = await PersonalRoutine.findOneAndUpdate(
+      { _id: req.params.routineId, workspaceId: req.auth!.workspaceId, isActive: true },
+      { $set: { lastCompletedAt: new Date() } }, { new: true }
+    ).lean();
+    if (!routine) { sendError(res, 404, "Active routine not found"); return; }
+    res.json({ routine, message: "Routine completion recorded" });
+  } catch (error) { next(error); }
+});
+
 personalRouter.delete("/routines/:routineId", async (req, res, next) => {
   try {
     if (!id(req.params.routineId)) { sendError(res, 400, "Invalid routine ID"); return; }
