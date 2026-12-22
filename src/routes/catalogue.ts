@@ -48,6 +48,94 @@ const adjustmentSchema = z.object({
 const makeSlug = (value: string) => value.toLowerCase().normalize("NFKD")
   .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
+
+const updateProductSchema = z.object({
+  title: z.string().trim().min(2).max(180).optional(),
+  brand: z.string().trim().max(100).optional(),
+  category: z.string().trim().max(100).optional(),
+  description: z.string().trim().max(20000).optional(),
+  tags: z.array(z.string().trim().min(1).max(50)).max(40).optional(),
+  seo: z.object({
+    title: z.string().trim().max(180).optional(),
+    description: z.string().trim().max(320).optional(),
+    keywords: z.array(z.string().trim().max(60)).max(30).optional()
+  }).optional()
+}).strict();
+
+catalogueRouter.patch("/products/:productId", requirePermission("catalogue:write"), async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.productId)) {
+      res.status(400).json({ error: "Invalid product ID" });
+      return;
+    }
+    const parsed = updateProductSchema.safeParse(req.body);
+    if (!parsed.success || Object.keys(parsed.data ?? {}).length === 0) {
+      res.status(400).json({ error: "Provide valid product fields to update" });
+      return;
+    }
+    const product = await Product.findOneAndUpdate(
+      { _id: req.params.productId, workspaceId: req.auth!.workspaceId, status: { $ne: "archived" } },
+      { $set: { ...parsed.data, updatedBy: req.auth!.userId } },
+      { new: true, runValidators: true }
+    );
+    if (!product) {
+      res.status(404).json({ error: "Product not found or archived" });
+      return;
+    }
+    res.json({ product });
+  } catch (error) { next(error); }
+});
+
+catalogueRouter.post("/products/:productId/publish", requirePermission("catalogue:publish"), async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.productId)) {
+      res.status(400).json({ error: "Invalid product ID" });
+      return;
+    }
+    const product = await Product.findOne({
+      _id: req.params.productId, workspaceId: req.auth!.workspaceId, status: { $ne: "archived" }
+    });
+    if (!product) {
+      res.status(404).json({ error: "Product not found" });
+      return;
+    }
+    const activeVariants = await ProductVariant.countDocuments({
+      workspaceId: req.auth!.workspaceId, productId: product._id, status: "active"
+    });
+    if (activeVariants < 1) {
+      res.status(400).json({ error: "Add at least one active variant before publishing" });
+      return;
+    }
+    product.status = "active";
+    product.updatedBy = req.auth!.userId;
+    await product.save();
+    res.json({ product });
+  } catch (error) { next(error); }
+});
+
+catalogueRouter.post("/products/:productId/archive", requirePermission("catalogue:write"), async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.productId)) {
+      res.status(400).json({ error: "Invalid product ID" });
+      return;
+    }
+    const product = await Product.findOneAndUpdate(
+      { _id: req.params.productId, workspaceId: req.auth!.workspaceId },
+      { $set: { status: "archived", updatedBy: req.auth!.userId } },
+      { new: true }
+    );
+    if (!product) {
+      res.status(404).json({ error: "Product not found" });
+      return;
+    }
+    await ProductVariant.updateMany(
+      { workspaceId: req.auth!.workspaceId, productId: product._id },
+      { $set: { status: "archived", updatedBy: req.auth!.userId } }
+    );
+    res.json({ message: "Product archived", productId: product.id });
+  } catch (error) { next(error); }
+});
+
 catalogueRouter.get("/products", requirePermission("catalogue:read"), async (req, res, next) => {
   try {
     const page = Math.max(1, Number(req.query.page) || 1);
