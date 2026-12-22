@@ -2,6 +2,7 @@ import { Router } from "express";
 import mongoose from "mongoose";
 import { z } from "zod";
 import { Order } from "../models/Order.js";
+import { DeliveryZone } from "../models/DeliveryZone.js";
 import { Customer } from "../models/Customer.js";
 import { Payment } from "../models/Payment.js";
 import { Product } from "../models/Product.js";
@@ -18,7 +19,7 @@ ordersRouter.post("/", requirePermission("orders:write"), async (req, res, next)
   const input = z.object({
     customer: z.object({ name: z.string().trim().min(2).max(160), phone: z.string().trim().min(5).max(40), email: z.string().email().max(254).optional() }),
     items: z.array(z.object({ variantId: z.string().refine(mongoose.isValidObjectId), quantity: z.number().int().min(1).max(1000) })).min(1).max(100),
-    delivery: z.object({ address: z.string().max(1000).optional(), zone: z.string().max(120).optional(), fee: z.number().min(0).default(0) }).default({}),
+    delivery: z.object({ address: z.string().max(1000).optional(), zone: z.string().max(120).optional(), zoneId: z.string().refine(mongoose.isValidObjectId).optional(), fee: z.number().min(0).default(0) }).default({}),
     paymentMethod: z.enum(["mpesa", "card", "cash_on_delivery"]),
     notes: z.string().max(5000).optional()
   }).safeParse(req.body);
@@ -52,7 +53,16 @@ ordersRouter.post("/", requirePermission("orders:write"), async (req, res, next)
           variantLabel: variant.label, quantity: item.quantity, unitPrice: variant.sellingPrice, lineTotal
         });
       }
-      const deliveryFee = input.data.delivery.fee ?? 0;
+      let deliveryFee = input.data.delivery.fee ?? 0;
+      let deliveryZone: { _id: mongoose.Types.ObjectId; name: string; currency: string } | null = null;
+      if (input.data.delivery.zoneId) {
+        deliveryZone = await DeliveryZone.findOne({
+          _id: input.data.delivery.zoneId, workspaceId: req.auth!.workspaceId, active: true
+        }).session(session).select("_id name fee currency").lean() as typeof deliveryZone;
+        if (!deliveryZone) throw Object.assign(new Error("Delivery zone not found or inactive"), { status: 404 });
+        if (deliveryZone.currency !== "KES") throw Object.assign(new Error("Order currency and delivery zone currency must match"), { status: 409 });
+        deliveryFee = Number((await DeliveryZone.findById(deliveryZone._id).session(session).select("fee").lean())?.fee ?? 0);
+      }
       const orderNumber = `EY-${new Date().toISOString().slice(0,10).replace(/-/g,"")}-${new mongoose.Types.ObjectId().toString().slice(-6).toUpperCase()}`;
       const normalizedPhone = input.data.customer.phone.replace(/[^0-9]/g, "");
       const customerFields: Record<string, unknown> = {
@@ -74,7 +84,7 @@ ordersRouter.post("/", requirePermission("orders:write"), async (req, res, next)
       await customer.save({ session });
       const [order] = await Order.create([{
         workspaceId: req.auth!.workspaceId, orderNumber, customerId: customer._id, customer: input.data.customer,
-        delivery: { ...input.data.delivery, fee: deliveryFee }, items: lines,
+        delivery: { ...input.data.delivery, zone: deliveryZone?.name ?? input.data.delivery.zone, zoneId: deliveryZone?._id, fee: deliveryFee, status: "pending" }, items: lines,
         subtotal, deliveryFee, total: subtotal + deliveryFee,
         paymentMethod: input.data.paymentMethod,
         paymentStatus: input.data.paymentMethod === "cash_on_delivery" ? "unpaid" : "pending",
