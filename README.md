@@ -251,3 +251,45 @@ Events currently generated:
 Notifications are filtered by workspace membership and permissions. Order, payment, inventory and delivery events are delivered only to owners/administrators or members with the relevant read permission. Workspace membership events are restricted to owners and administrators. A user's read state and preferences cannot be used to access another user's notifications.
 
 This milestone provides an in-app notification inbox only. Push delivery (Expo/APNs/FCM), email/SMS notification channels, scheduled digests, retry queues, notification retention/cleanup and personal-workspace event producers are not implemented yet. Notification writes for order/payment/delivery events are currently performed by the API event handlers; production scale-up should move asynchronous fan-out to a durable job queue.
+
+
+## Personal productivity API
+
+Personal productivity endpoints require a valid access token and `x-workspace-id` header. They are restricted to the authenticated owner of a workspace whose type is `personal`; business workspaces and other users cannot access these records. Every query is scoped to that personal workspace.
+
+### Projects
+- `GET /api/v1/personal/projects` — list projects; optional status filter.
+- `POST /api/v1/personal/projects` — create a project.
+- `PATCH /api/v1/personal/projects/:projectId` — update project details or status.
+- `DELETE /api/v1/personal/projects/:projectId` — archive a project without deleting its tasks.
+
+### Tasks
+- `GET /api/v1/personal/tasks` — paginated tasks; supports status, priority, projectId, dueAfter and dueBefore filters.
+- `POST /api/v1/personal/tasks` — create a task, optionally linked to a personal project.
+- `PATCH /api/v1/personal/tasks/:taskId` — update task details and status; completion timestamps are maintained.
+- `DELETE /api/v1/personal/tasks/:taskId` — delete a task.
+
+Tasks support priority, due/start dates, reminders, tags, checklists and sort order. Task reminders are stored as task metadata; reminder delivery is not yet scheduled.
+
+### Calendar and reminders
+- `GET /api/v1/personal/events` — list calendar events, optionally bounded by from/to.
+- `POST /api/v1/personal/events` — create an event.
+- `PATCH /api/v1/personal/events/:eventId` — update an event.
+- `DELETE /api/v1/personal/events/:eventId` — delete an event.
+- `GET /api/v1/personal/reminders` — list reminders; optional status filter.
+- `POST /api/v1/personal/reminders` — create a reminder.
+- `PATCH /api/v1/personal/reminders/:reminderId` — reschedule, complete or dismiss a reminder.
+
+Event end times must follow start times. Reminder records can be managed through the API, but timed delivery, push notifications and background scheduling are not implemented in this milestone.
+
+### Notes and routines
+- `GET /api/v1/personal/notes` — list active notes; pass archived=true to include archived notes.
+- `POST /api/v1/personal/notes` — create a note.
+- `PATCH /api/v1/personal/notes/:noteId` — edit content, pin/unpin or archive/unarchive.
+- `DELETE /api/v1/personal/notes/:noteId` — delete a note.
+- `GET /api/v1/personal/routines` — list routines; optional active=true/false filter.
+- `POST /api/v1/personal/routines` — create daily, weekly or monthly routine definitions.
+- `PATCH /api/v1/personal/routines/:routineId` — update a routine.
+- `DELETE /api/v1/personal/routines/:routineId` — pause a routine.
+
+Routine definitions support weekday selection, day of month, local time, timezone and date range. Recurrence evaluation, routine completion history, reminder execution and automated next-occurrence generation are not yet implemented. Note content is stored as text/Markdown; rich-text document editing and file attachments are not included.
