@@ -72,7 +72,7 @@ paymentWebhookRouter.post("/:provider", async (req, res, next) => {
           await InventoryTransaction.create([{
             workspaceId: order.workspaceId, variantId: item.variantId, type: "sale",
             quantityChange: -item.quantity, quantityAfter: balance.quantityOnHand,
-            reason: "Confirmed payment for order", reference: order.orderNumber
+            reason: "Confirmed payment for order", reference: order.orderNumber, actor: "provider"
           }], { session });
         }
       } else {
@@ -85,7 +85,7 @@ paymentWebhookRouter.post("/:provider", async (req, res, next) => {
             await InventoryTransaction.create([{
               workspaceId: order.workspaceId, variantId: item.variantId, type: "release",
               quantityChange: 0, quantityAfter: balance.quantityOnHand,
-              reason: "Release reservation after failed payment", reference: order.orderNumber
+              reason: "Release reservation after failed payment", reference: order.orderNumber, actor: "provider"
             }], { session });
           }
         }
