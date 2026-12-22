@@ -153,6 +153,10 @@ const variantUpdateSchema = z.object({
 }).strict();
 
 catalogueRouter.post("/products/:productId/variants", requirePermission("catalogue:write"), async (req, res, next) => {
+  if (!mongoose.isValidObjectId(req.params.productId)) {
+    res.status(400).json({ error: "Invalid product ID" });
+    return;
+  }
   const parsed = addVariantSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid variant details", details: parsed.error.flatten() });
