@@ -5,6 +5,7 @@ import rateLimit from "express-rate-limit";
 import { env } from "./config/env.js";
 import { connectDatabase, disconnectDatabase } from "./config/database.js";
 import { healthRouter } from "./routes/health.js";
+import { authRouter } from "./routes/auth.js";
 
 async function bootstrap(): Promise<void> {
   await connectDatabase();
@@ -20,8 +21,9 @@ async function bootstrap(): Promise<void> {
     legacyHeaders: false
   }));
 
-  app.get("/", (_req, res) => res.json({ service: "EYRA API", version: "0.1.0" }));
+  app.get("/", (_req, res) => res.json({ service: "EYRA API", version: "0.2.0" }));
   app.use("/api/v1/health", healthRouter);
+  app.use("/api/v1/auth", authRouter);
   app.use((_req, res) => res.status(404).json({ error: "Route not found" }));
   app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     console.error("Unhandled request error", error);
