@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { z } from "zod";
 import { DeliveryZone } from "../models/DeliveryZone.js";
 import { Order } from "../models/Order.js";
+import { notifyWorkspace } from "../services/notifications.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { requireWorkspace, requirePermission } from "../middleware/workspaceAccess.js";
 
@@ -131,6 +132,14 @@ deliveryRouter.patch("/orders/:orderId", requirePermission("delivery:write"), as
     }
     order.updatedBy = req.auth!.userId;
     await order.save();
+    if (nextStatus && nextStatus !== current) {
+      void notifyWorkspace({
+        workspaceId: order.workspaceId, category: "delivery", type: `delivery.${nextStatus}`,
+        title: "Delivery status updated",
+        body: `Delivery for order ${order.orderNumber} is now ${nextStatus.replace(/_/g, " ")}.`,
+        data: { orderId: order._id.toString(), orderNumber: order.orderNumber, deliveryStatus: nextStatus }
+      }).catch(error => console.error("Delivery notification failed", error));
+    }
     res.json({ order });
   } catch (error) { next(error); }
 });
