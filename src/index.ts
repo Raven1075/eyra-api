@@ -10,6 +10,7 @@ import { workspaceRouter } from "./routes/workspaces.js";
 import { accountRouter } from "./routes/account.js";
 import { catalogueRouter } from "./routes/catalogue.js";
 import { mediaRouter } from "./routes/media.js";
+import { catalogueImportsRouter } from "./routes/catalogueImports.js";
 
 async function bootstrap(): Promise<void> {
   await connectDatabase();
@@ -40,6 +41,7 @@ async function bootstrap(): Promise<void> {
   app.use("/api/v1/account", accountRouter);
   app.use("/api/v1/catalogue", catalogueRouter);
   app.use("/api/v1/media", mediaRouter);
+  app.use("/api/v1/catalogue/imports", catalogueImportsRouter);
   app.use((_req, res) => res.status(404).json({ error: "Route not found" }));
   app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     console.error("Unhandled request error", error);
