@@ -226,3 +226,28 @@ Delivery status is tracked separately from payment status and order fulfilment s
 For M&M Luxe House, configure separate exact-match zones/aliases for the CBD, close, mid, far and outside-Nairobi bands, plus specific exceptions. Preserve the configured precedence through distinct zone keys rather than merging exception locations into broad bands. Initial fee examples to configure are CBD KES 0, close KES 300, mid KES 400, far KES 500 and outside Nairobi KES 300, with specific overrides such as Gikomba KES 200, Ngara KES 250, Kahawa West/Sukari/Wendani KES 400, Mwiki/Kasarani KES 500, Thika town/Ruaka/Waithaka KES 500, and Makongeni Thika/Limuru/Githunguri/farther KES 600. These are configuration examples, not automatically seeded zones.
 
 A public customer tracking endpoint, courier integrations, rider accounts, proof-of-delivery uploads and automated delivery notifications are not implemented yet.
+
+
+## Notifications and activity centre
+
+Notification endpoints require authentication and an active workspace selected with `x-workspace-id`. Notifications are user-specific, workspace-scoped records; each recipient has an independent read state.
+
+- `GET /api/v1/notifications` — paginated inbox; optional `unreadOnly=true`, `category`, `page` and `limit`.
+- `GET /api/v1/notifications/unread-count` — current workspace unread count.
+- `PATCH /api/v1/notifications/:notificationId/read` — mark one notification as read.
+- `POST /api/v1/notifications/read-all` — mark all current-workspace notifications as read.
+- `GET /api/v1/notifications/preferences` — retrieve category preferences.
+- `PATCH /api/v1/notifications/preferences` — update one or more category preferences.
+
+Supported categories are `orders`, `payments`, `inventory`, `delivery`, `workspace` and `personal`. Preferences default to enabled. Turning a category off suppresses future notifications in that category for that user and workspace; it does not delete existing notifications.
+
+Events currently generated:
+- New order created.
+- Payment confirmed or failed after a verified internal payment webhook is accepted. A payment request alone does not create a payment-confirmed notification.
+- Delivery status transitions.
+- Inventory crosses from above its reorder level to at/below that level during a stock adjustment, or an order reservation leaves available stock at/below the reorder level.
+- Workspace invitation creation, member joining, role/permission changes and member access revocation.
+
+Notifications are filtered by workspace membership and permissions. Order, payment, inventory and delivery events are delivered only to owners/administrators or members with the relevant read permission. Workspace membership events are restricted to owners and administrators. A user's read state and preferences cannot be used to access another user's notifications.
+
+This milestone provides an in-app notification inbox only. Push delivery (Expo/APNs/FCM), email/SMS notification channels, scheduled digests, retry queues, notification retention/cleanup and personal-workspace event producers are not implemented yet. Notification writes for order/payment/delivery events are currently performed by the API event handlers; production scale-up should move asynchronous fan-out to a durable job queue.
