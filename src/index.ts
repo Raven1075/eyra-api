@@ -18,6 +18,7 @@ import { financeRouter } from "./routes/finance.js";
 import { deliveryRouter } from "./routes/delivery.js";
 import { notificationsRouter } from "./routes/notifications.js";
 import { personalRouter } from "./routes/personal.js";
+import { generateDueRoutineTasks } from "./services/routineScheduler.js";
 
 async function bootstrap(): Promise<void> {
   await connectDatabase();
@@ -62,8 +63,25 @@ async function bootstrap(): Promise<void> {
     res.status(500).json({ error: "Internal server error" });
   });
 
+  let routineJobRunning = false;
+  const runRoutineJob = async () => {
+    if (routineJobRunning) return;
+    routineJobRunning = true;
+    try {
+      const created = await generateDueRoutineTasks();
+      if (created) console.info(`Generated ${created} routine task(s)`);
+    } catch (error) {
+      console.error("Routine task generation failed", error);
+    } finally {
+      routineJobRunning = false;
+    }
+  };
+  void runRoutineJob();
+  const routineTimer = setInterval(() => void runRoutineJob(), 60_000);
+
   const server = app.listen(env.PORT, () => console.info(`EYRA API listening on port ${env.PORT}`));
   const shutdown = async () => {
+    clearInterval(routineTimer);
     server.close(async () => {
       await disconnectDatabase();
       process.exit(0);
