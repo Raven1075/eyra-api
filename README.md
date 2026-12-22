@@ -96,3 +96,41 @@ Allowed formats are JPEG, PNG, WebP, AVIF, MP4 and WebM. Maximum declared file s
 - Email verification and password-reset links currently target the configured `APP_URL`; the mobile deep-link/web handling still needs implementation.
 - Two-factor authentication, session/device management UI, automated tests, monitoring and deployment configuration are not yet implemented. Workspace invitation email delivery requires the configured Resend sender.
 - This code has not yet been built or integration-tested against a live MongoDB instance. Complete testing and security review before production use.
+
+
+## Catalogue imports
+
+The workspace-scoped import API accepts CSV, XLS and XLSX files as base64 in JSON. The first worksheet is used; files are limited to 5 MB and 1,000 data rows.
+
+### Preview
+
+`POST /api/v1/catalogue/imports/preview`
+
+Headers: `Authorization: Bearer <access-token>` and `x-workspace-id: <workspace-id>`.
+
+Body:
+
+```json
+{
+  "fileName": "catalogue.xlsx",
+  "fileBase64": "<base64-encoded-file>"
+}
+```
+
+The first worksheet must contain columns `productTitle`, `sku`, and `sellingPrice`. Optional columns: `stock`, `costPrice`, `brand`, `category`, `description`, `barcode`, `colour`, `size`, and `reorderLevel`. A few human-readable header aliases are supported (for example, `Product Title` and `Selling Price`).
+
+Preview validates rows, detects duplicate SKUs within the file, and classifies rows as new variants, updates to existing variants, or errors. It does not mutate the catalogue.
+
+### Inspect preview
+
+`GET /api/v1/catalogue/imports/:importId`
+
+Returns the import summary and row-level validation results.
+
+### Commit
+
+`POST /api/v1/catalogue/imports/:importId/commit`
+
+Commits valid rows in a MongoDB transaction. New SKUs create variants under a matching product title or create a new draft product. Existing SKUs update price/cost/barcode and reconcile stock; stock changes are written to the inventory ledger. Rows with validation errors are skipped. A preview can only be committed once.
+
+**Operational note:** MongoDB must run as a replica set or sharded cluster to support transactions. This API currently processes up to 1,000 rows synchronously; background job processing is a later scale-up task.
