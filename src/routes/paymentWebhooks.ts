@@ -7,6 +7,7 @@ import { Order } from "../models/Order.js";
 import { Payment, PaymentEvent } from "../models/Payment.js";
 import { InventoryBalance } from "../models/InventoryBalance.js";
 import { InventoryTransaction } from "../models/InventoryTransaction.js";
+import { notifyWorkspace } from "../services/notifications.js";
 
 export const paymentWebhookRouter = Router();
 
@@ -91,6 +92,17 @@ paymentWebhookRouter.post("/:provider", async (req, res, next) => {
         }
       }
       await order.save({ session });
+      await notifyWorkspace({
+        workspaceId: order.workspaceId,
+        category: "payments",
+        type: parsed.data.status === "successful" ? "payment.confirmed" : "payment.failed",
+        title: parsed.data.status === "successful" ? "Payment confirmed" : "Payment failed",
+        body: parsed.data.status === "successful"
+          ? `Payment for order ${order.orderNumber} has been confirmed.`
+          : `Payment for order ${order.orderNumber} failed. Review the payment before taking further action.`,
+        data: { orderId: order._id.toString(), orderNumber: order.orderNumber, paymentId: payment._id.toString(), provider },
+        session
+      });
       response = { accepted: true, paymentStatus: payment.status, orderId: order.id };
     });
     res.json(response);
