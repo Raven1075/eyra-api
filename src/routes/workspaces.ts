@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import { z } from "zod";
 import { Workspace } from "../models/Workspace.js";
 import { AuditLog } from "../models/AuditLog.js";
+import { notifyWorkspace } from "../services/notifications.js";
 import { WorkspaceMembership } from "../models/WorkspaceMembership.js";
 import { User } from "../models/User.js";
 import { WorkspaceInvitation } from "../models/WorkspaceInvitation.js";
@@ -144,6 +145,11 @@ workspaceRouter.post("/invitations", requireWorkspace, requireRoles("owner", "ad
       targetId: invitation._id, metadata: { email, role: parsed.data.role, permissions: parsed.data.permissions }
     });
     const link = `${env.APP_URL.replace(/\/$/, "")}/accept-invitation?token=${encodeURIComponent(rawToken)}`;
+    void notifyWorkspace({
+      workspaceId: req.auth!.workspaceId!, category: "workspace", type: "workspace.invitation.created",
+      title: "Workspace invitation created", body: `An invitation was created for ${email}.`,
+      data: { email, role: parsed.data.role }, excludeUserId: req.auth!.userId
+    }).catch(error => console.error("Workspace invitation notification failed", error));
     await sendAccountEmail(email, `Invitation to join ${workspace.name} on EYRA`,
       `<p>You have been invited to join <strong>${workspace.name}</strong> on EYRA.</p><p><a href="${link}">Accept invitation</a></p><p>This invitation expires in 7 days.</p>`);
     res.status(201).json({ message: "Invitation sent", email, role: parsed.data.role, expiresInDays: 7 });
@@ -205,6 +211,11 @@ workspaceRouter.post("/invitations/accept", async (req, res, next) => {
       action: "workspace.member.joined", targetType: "membership",
       targetId: membership._id, metadata: { role: invitation.role, invitedBy: invitation.invitedBy }
     });
+    void notifyWorkspace({
+      workspaceId: workspace._id, category: "workspace", type: "workspace.member.joined",
+      title: "New workspace member", body: `${user.displayName} joined the workspace as ${invitation.role}.`,
+      data: { userId: user._id.toString(), role: invitation.role }, excludeUserId: user._id
+    }).catch(error => console.error("Workspace member notification failed", error));
     res.json({
       message: "Workspace invitation accepted",
       workspace: { id: workspace.id, name: workspace.name, type: workspace.type, settings: workspace.settings },
@@ -340,6 +351,11 @@ workspaceRouter.patch("/members/:userId", requireWorkspace, requireRoles("owner"
       action: "workspace.member.updated", targetType: "membership",
       targetId: target._id, metadata: { previous, role: target.role, permissions: target.permissions }
     });
+    void notifyWorkspace({
+      workspaceId: req.auth!.workspaceId!, category: "workspace", type: "workspace.member.updated",
+      title: "Workspace access updated", body: "A workspace member role or permissions were updated.",
+      data: { userId: target.userId.toString(), role: target.role }, excludeUserId: req.auth!.userId
+    }).catch(error => console.error("Workspace access notification failed", error));
     res.json({
       member: {
         userId: target.userId, role: target.role, permissions: target.permissions
@@ -378,6 +394,11 @@ workspaceRouter.delete("/members/:userId", requireWorkspace, requireRoles("owner
       action: "workspace.member.revoked", targetType: "membership",
       targetId: target._id, metadata: { userId: target.userId, role: target.role }
     });
+    void notifyWorkspace({
+      workspaceId: req.auth!.workspaceId!, category: "workspace", type: "workspace.member.revoked",
+      title: "Workspace access revoked", body: "A member has been removed from this workspace.",
+      data: { userId: target.userId.toString() }, excludeUserId: req.auth!.userId
+    }).catch(error => console.error("Workspace revocation notification failed", error));
     res.json({ message: "Workspace access revoked" });
   } catch (error) { next(error); }
 });
