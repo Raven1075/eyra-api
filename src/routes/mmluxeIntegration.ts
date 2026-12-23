@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { authenticate } from "../middleware/authenticate.js";
 import { requireWorkspace, requireRoles } from "../middleware/workspaceAccess.js";
 import { Workspace } from "../models/Workspace.js";
@@ -8,7 +8,7 @@ export const mmluxeIntegrationRouter = Router();
 
 mmluxeIntegrationRouter.use(authenticate, requireWorkspace, requireRoles("owner", "admin"));
 
-async function fetchMmluxe(path: string): Promise<Response> {
+async function fetchMmluxe(path: string, method: "GET" | "PATCH" = "GET", body?: string): Promise<Response> {
   const secret = process.env.MMLUXE_INTEGRATION_SECRET;
   if (!secret || secret.length < 32) {
     throw new Error("M&M Luxe House integration is not configured on EYRA.");
@@ -125,6 +125,41 @@ mmluxeIntegrationRouter.get("/overview", async (req, res, next) => {
     const payload = await upstream.json() as Record<string, unknown>;
     res.setHeader("Cache-Control", "private, no-store");
     res.json({ ...payload, connected: true, syncedAt: new Date().toISOString() });
+  } catch (error) {
+    next(error);
+  }
+});
+
+mmluxeIntegrationRouter.patch("/orders/:id/status", async (req, res, next) => {
+  try {
+    if (!await requireBusinessWorkspace(req.auth!.workspaceId!.toString())) {
+      res.status(403).json({ error: "A business workspace is required to manage M&M Luxe House orders." });
+      return;
+    }
+    const status = req.body?.status;
+    const expectedStatus = req.body?.expectedStatus;
+    const allowed = ["new", "confirmed", "processing", "dispatched", "delivered"];
+    if (!allowed.includes(status) || !allowed.includes(expectedStatus)) {
+      res.status(400).json({ error: "A valid order status and expected status are required." });
+      return;
+    }
+    const path = `/api/integrations/eyra/orders/${encodeURIComponent(req.params.id)}/status`;
+    const body = JSON.stringify({ status, expectedStatus, workspaceId: req.auth!.workspaceId!.toString() });
+    let upstream: Response;
+    try {
+      upstream = await fetchMmluxe(path, "PATCH", body);
+    } catch {
+      res.status(502).json({ error: "M&M Luxe House is temporarily unreachable. Try again shortly." });
+      return;
+    }
+    const payload = await upstream.json().catch(() => ({})) as Record<string, unknown>;
+    if (!upstream.ok) {
+      const statusCode = upstream.status === 404 ? 404 : upstream.status === 409 ? 409 : 502;
+      res.status(statusCode).json({ error: payload.error || "The order status could not be updated." });
+      return;
+    }
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json(payload);
   } catch (error) {
     next(error);
   }
