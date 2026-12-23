@@ -9,7 +9,7 @@ mmluxeIntegrationRouter.use(authenticate, requireWorkspace, requireRoles("owner"
 
 mmluxeIntegrationRouter.get("/catalogue", async (req, res, next) => {
   try {
-    const workspace = await Workspace.findById(req.auth!.workspaceId).select("type").lean();
+    const workspace = await Workspace.findById(req.auth!.workspaceId!).select("type").lean();
     if (!workspace || workspace.type !== "business") {
       res.status(403).json({ error: "A business workspace is required to connect M&M Luxe House." });
       return;
