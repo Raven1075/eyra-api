@@ -15,7 +15,8 @@ async function fetchMmluxe(path: string, method: "GET" | "PATCH" = "GET", body?:
   }
   const timestamp = String(Date.now());
   const bodyHash = method === "GET" ? "" : createHash("sha256").update(body || "").digest("hex");
-  const canonical = [timestamp, method, path, bodyHash].filter((value, index) => index < 3 || value).join("\n");
+  const canonicalPath = path.split("?")[0];
+  const canonical = [timestamp, method, canonicalPath, bodyHash].filter((value, index) => index < 3 || value).join("\n");
   const signature = createHmac("sha256", secret).update(canonical).digest("hex");
   return fetch(`https://mm-luxehouse-1.onrender.com${path}`, {
     method,
