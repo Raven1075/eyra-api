@@ -101,3 +101,31 @@ mmluxeIntegrationRouter.get("/orders", async (req, res, next) => {
     next(error);
   }
 });
+
+mmluxeIntegrationRouter.get("/overview", async (req, res, next) => {
+  try {
+    if (!await requireBusinessWorkspace(req.auth!.workspaceId!)) {
+      res.status(403).json({ error: "A business workspace is required to manage M&M Luxe House." });
+      return;
+    }
+    let upstream: Response;
+    try {
+      upstream = await fetchMmluxe("/api/integrations/eyra/overview");
+    } catch (error) {
+      const message = error instanceof Error && error.message.includes("not configured")
+        ? error.message
+        : "M&M Luxe House is temporarily unreachable. Try again shortly.";
+      res.status(502).json({ error: message });
+      return;
+    }
+    if (!upstream.ok) {
+      res.status(502).json({ error: "M&M Luxe House overview could not be loaded." });
+      return;
+    }
+    const payload = await upstream.json() as Record<string, unknown>;
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json({ ...payload, connected: true, syncedAt: new Date().toISOString() });
+  } catch (error) {
+    next(error);
+  }
+});
