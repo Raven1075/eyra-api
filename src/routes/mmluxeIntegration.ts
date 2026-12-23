@@ -8,7 +8,7 @@ export const mmluxeIntegrationRouter = Router();
 
 mmluxeIntegrationRouter.use(authenticate, requireWorkspace, requireRoles("owner", "admin"));
 
-async function fetchMmluxe(path: string, method: "GET" | "PATCH" = "GET", body?: string): Promise<Response> {
+async function fetchMmluxe(path: string, method: "GET" | "PATCH" | "POST" = "GET", body?: string): Promise<Response> {
   const secret = process.env.MMLUXE_INTEGRATION_SECRET;
   if (!secret || secret.length < 32) {
     throw new Error("M&M Luxe House integration is not configured on EYRA.");
