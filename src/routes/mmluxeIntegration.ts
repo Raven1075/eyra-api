@@ -73,6 +73,39 @@ mmluxeIntegrationRouter.get("/catalogue", async (req, res, next) => {
   }
 });
 
+
+mmluxeIntegrationRouter.get("/management/catalogue", async (req, res, next) => {
+  try {
+    if (!await requireBusinessWorkspace(req.auth!.workspaceId!.toString())) {
+      res.status(403).json({ error: "A business workspace is required to manage the M&M Luxe House catalogue." });
+      return;
+    }
+    const params = new URLSearchParams({
+      page: String(Math.max(1, Number(req.query.page) || 1)),
+      limit: String(Math.min(100, Math.max(1, Number(req.query.limit) || 50)))
+    });
+    if (typeof req.query.search === "string" && req.query.search.trim()) {
+      params.set("search", req.query.search.trim().slice(0, 100));
+    }
+    let upstream: Response;
+    try {
+      upstream = await fetchMmluxe(`/api/integrations/eyra/management/catalogue?${params.toString()}`);
+    } catch {
+      res.status(502).json({ error: "M&M Luxe House catalogue service is temporarily unreachable." });
+      return;
+    }
+    if (!upstream.ok) {
+      res.status(502).json({ error: "M&M Luxe House management catalogue could not be loaded." });
+      return;
+    }
+    const payload = await upstream.json() as Record<string, unknown>;
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json({ store: "M&M Luxe House", connected: true, syncedAt: new Date().toISOString(), ...payload });
+  } catch (error) {
+    next(error);
+  }
+});
+
 mmluxeIntegrationRouter.get("/orders", async (req, res, next) => {
   try {
     if (!await requireBusinessWorkspace(req.auth!.workspaceId!.toString())) {
