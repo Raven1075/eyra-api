@@ -24,6 +24,7 @@ import { deliverDuePersonalReminders } from "./services/reminderScheduler.js";
 async function bootstrap(): Promise<void> {
   await connectDatabase();
   const app = express();
+  app.set("trust proxy", 1);
   app.disable("x-powered-by");
   app.use(helmet());
   app.use(cors({ origin: env.corsOrigins, credentials: true }));
