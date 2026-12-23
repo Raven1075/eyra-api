@@ -257,7 +257,8 @@ personalRouter.patch("/reminders/:reminderId", async (req, res, next) => {
     if (!parsed.success || Object.keys(parsed.data ?? {}).length === 0) { sendError(res, 400, "Provide valid reminder fields"); return; }
     const update: Record<string, unknown> = { ...parsed.data };
     if (parsed.data.status === "completed") update.completedAt = new Date();
-    if (parsed.data.status === "scheduled") update.completedAt = null;
+    if (parsed.data.status === "scheduled") { update.completedAt = null; update.notifiedAt = null; }
+    if (parsed.data.remindAt !== undefined) update.notifiedAt = null;
     const reminder = await PersonalReminder.findOneAndUpdate(
       { _id: req.params.reminderId, workspaceId: req.auth!.workspaceId },
       { $set: update }, { new: true, runValidators: true }
