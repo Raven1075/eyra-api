@@ -202,3 +202,35 @@ mmluxeIntegrationRouter.patch("/orders/:id/status", async (req, res, next) => {
     next(error);
   }
 });
+
+
+async function proxyMmluxeManagement(req: any, res: any, next: any, method: "POST" | "PATCH", path: string) {
+  try {
+    if (!await requireBusinessWorkspace(req.auth!.workspaceId!.toString())) {
+      res.status(403).json({ error: "A business workspace is required to manage M&M Luxe House." });
+      return;
+    }
+    const body = method === "PATCH" || method === "POST" ? JSON.stringify(req.body || {}) : undefined;
+    let upstream: Response;
+    try { upstream = await fetchMmluxe(path, method, body); }
+    catch { res.status(502).json({ error: "M&M Luxe House management service is temporarily unreachable." }); return; }
+    const payload = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) {
+      res.status(upstream.status === 404 || upstream.status === 409 || upstream.status === 400 ? upstream.status : 502).json(payload);
+      return;
+    }
+    res.setHeader("Cache-Control", "private, no-store");
+    res.status(upstream.status).json(payload);
+  } catch (error) { next(error); }
+}
+
+mmluxeIntegrationRouter.patch("/management/products/:id", (req, res, next) =>
+  proxyMmluxeManagement(req, res, next, "PATCH", `/api/integrations/eyra/management/products/${encodeURIComponent(req.params.id)}`));
+mmluxeIntegrationRouter.post("/management/categories", (req, res, next) =>
+  proxyMmluxeManagement(req, res, next, "POST", "/api/integrations/eyra/management/categories"));
+mmluxeIntegrationRouter.patch("/management/categories/:id", (req, res, next) =>
+  proxyMmluxeManagement(req, res, next, "PATCH", `/api/integrations/eyra/management/categories/${encodeURIComponent(req.params.id)}`));
+mmluxeIntegrationRouter.post("/management/brands", (req, res, next) =>
+  proxyMmluxeManagement(req, res, next, "POST", "/api/integrations/eyra/management/brands"));
+mmluxeIntegrationRouter.patch("/management/brands/:id", (req, res, next) =>
+  proxyMmluxeManagement(req, res, next, "PATCH", `/api/integrations/eyra/management/brands/${encodeURIComponent(req.params.id)}`));
