@@ -19,6 +19,7 @@ import { deliveryRouter } from "./routes/delivery.js";
 import { notificationsRouter } from "./routes/notifications.js";
 import { personalRouter } from "./routes/personal.js";
 import { generateDueRoutineTasks } from "./services/routineScheduler.js";
+import { deliverDuePersonalReminders } from "./services/reminderScheduler.js";
 
 async function bootstrap(): Promise<void> {
   await connectDatabase();
@@ -63,6 +64,22 @@ async function bootstrap(): Promise<void> {
     res.status(500).json({ error: "Internal server error" });
   });
 
+  let reminderJobRunning = false;
+  const runReminderJob = async () => {
+    if (reminderJobRunning) return;
+    reminderJobRunning = true;
+    try {
+      const delivered = await deliverDuePersonalReminders();
+      if (delivered) console.info(`Delivered ${delivered} personal reminder notification(s)`);
+    } catch (error) {
+      console.error("Personal reminder delivery failed", error);
+    } finally {
+      reminderJobRunning = false;
+    }
+  };
+  void runReminderJob();
+  const reminderTimer = setInterval(() => void runReminderJob(), 15_000);
+
   let routineJobRunning = false;
   const runRoutineJob = async () => {
     if (routineJobRunning) return;
@@ -82,6 +99,7 @@ async function bootstrap(): Promise<void> {
   const server = app.listen(env.PORT, () => console.info(`EYRA API listening on port ${env.PORT}`));
   const shutdown = async () => {
     clearInterval(routineTimer);
+    clearInterval(reminderTimer);
     server.close(async () => {
       await disconnectDatabase();
       process.exit(0);
