@@ -37,7 +37,7 @@ async function requireBusinessWorkspace(workspaceId: string) {
 
 mmluxeIntegrationRouter.get("/catalogue", async (req, res, next) => {
   try {
-    if (!await requireBusinessWorkspace(req.auth!.workspaceId!)) {
+    if (!await requireBusinessWorkspace(req.auth!.workspaceId!.toString())) {
       res.status(403).json({ error: "A business workspace is required to connect M&M Luxe House." });
       return;
     }
@@ -74,7 +74,7 @@ mmluxeIntegrationRouter.get("/catalogue", async (req, res, next) => {
 
 mmluxeIntegrationRouter.get("/orders", async (req, res, next) => {
   try {
-    if (!await requireBusinessWorkspace(req.auth!.workspaceId!)) {
+    if (!await requireBusinessWorkspace(req.auth!.workspaceId!.toString())) {
       res.status(403).json({ error: "A business workspace is required to access M&M Luxe House orders." });
       return;
     }
@@ -108,7 +108,7 @@ mmluxeIntegrationRouter.get("/orders", async (req, res, next) => {
 
 mmluxeIntegrationRouter.get("/overview", async (req, res, next) => {
   try {
-    if (!await requireBusinessWorkspace(req.auth!.workspaceId!)) {
+    if (!await requireBusinessWorkspace(req.auth!.workspaceId!.toString())) {
       res.status(403).json({ error: "A business workspace is required to manage M&M Luxe House." });
       return;
     }
