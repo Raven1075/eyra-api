@@ -14,14 +14,18 @@ async function fetchMmluxe(path: string, method: "GET" | "PATCH" = "GET", body?:
     throw new Error("M&M Luxe House integration is not configured on EYRA.");
   }
   const timestamp = String(Date.now());
-  const canonical = [timestamp, "GET", path].join("\n");
+  const bodyHash = method === "GET" ? "" : createHash("sha256").update(body || "").digest("hex");
+  const canonical = [timestamp, method, path, bodyHash].filter((value, index) => index < 3 || value).join("\n");
   const signature = createHmac("sha256", secret).update(canonical).digest("hex");
-  return fetch(\`https://mm-luxehouse-1.onrender.com\${path}\`, {
+  return fetch(`https://mm-luxehouse-1.onrender.com${path}`, {
+    method,
     headers: {
       Accept: "application/json",
+      ...(body ? { "Content-Type": "application/json" } : {}),
       "X-Eyra-Timestamp": timestamp,
       "X-Eyra-Signature": signature
     },
+    ...(body ? { body } : {}),
     signal: AbortSignal.timeout(15000)
   });
 }
