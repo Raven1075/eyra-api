@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { createHmac } from "node:crypto";
 import { authenticate } from "../middleware/authenticate.js";
 import { requireWorkspace, requireRoles } from "../middleware/workspaceAccess.js";
 import { Workspace } from "../models/Workspace.js";
@@ -7,10 +8,32 @@ export const mmluxeIntegrationRouter = Router();
 
 mmluxeIntegrationRouter.use(authenticate, requireWorkspace, requireRoles("owner", "admin"));
 
+async function fetchMmluxe(path: string): Promise<Response> {
+  const secret = process.env.MMLUXE_INTEGRATION_SECRET;
+  if (!secret || secret.length < 32) {
+    throw new Error("M&M Luxe House integration is not configured on EYRA.");
+  }
+  const timestamp = String(Date.now());
+  const canonical = [timestamp, "GET", path].join("\n");
+  const signature = createHmac("sha256", secret).update(canonical).digest("hex");
+  return fetch(\`https://mm-luxehouse-1.onrender.com\${path}\`, {
+    headers: {
+      Accept: "application/json",
+      "X-Eyra-Timestamp": timestamp,
+      "X-Eyra-Signature": signature
+    },
+    signal: AbortSignal.timeout(15000)
+  });
+}
+
+async function requireBusinessWorkspace(workspaceId: string) {
+  const workspace = await Workspace.findById(workspaceId).select("type").lean();
+  return Boolean(workspace && workspace.type === "business");
+}
+
 mmluxeIntegrationRouter.get("/catalogue", async (req, res, next) => {
   try {
-    const workspace = await Workspace.findById(req.auth!.workspaceId!).select("type").lean();
-    if (!workspace || workspace.type !== "business") {
+    if (!await requireBusinessWorkspace(req.auth!.workspaceId!)) {
       res.status(403).json({ error: "A business workspace is required to connect M&M Luxe House." });
       return;
     }
@@ -31,11 +54,7 @@ mmluxeIntegrationRouter.get("/catalogue", async (req, res, next) => {
       return;
     }
 
-    const payload = await upstream.json() as {
-      categories?: unknown;
-      products?: unknown;
-    };
-
+    const payload = await upstream.json() as { categories?: unknown; products?: unknown };
     res.setHeader("Cache-Control", "private, no-store");
     res.json({
       store: "M&M Luxe House",
@@ -43,6 +62,40 @@ mmluxeIntegrationRouter.get("/catalogue", async (req, res, next) => {
       syncedAt: new Date().toISOString(),
       categories: Array.isArray(payload.categories) ? payload.categories : [],
       products: Array.isArray(payload.products) ? payload.products : []
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+mmluxeIntegrationRouter.get("/orders", async (req, res, next) => {
+  try {
+    if (!await requireBusinessWorkspace(req.auth!.workspaceId!)) {
+      res.status(403).json({ error: "A business workspace is required to access M&M Luxe House orders." });
+      return;
+    }
+    let upstream: Response;
+    try {
+      upstream = await fetchMmluxe("/api/integrations/eyra/orders?limit=50");
+    } catch (error) {
+      const message = error instanceof Error && error.message.includes("not configured")
+        ? error.message
+        : "M&M Luxe House is temporarily unreachable. Try again shortly.";
+      res.status(502).json({ error: message });
+      return;
+    }
+    if (!upstream.ok) {
+      res.status(502).json({ error: "M&M Luxe House orders could not be loaded. Check the private integration secret on both services." });
+      return;
+    }
+    const payload = await upstream.json() as { orders?: unknown[]; pagination?: unknown };
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json({
+      store: "M&M Luxe House",
+      connected: true,
+      syncedAt: new Date().toISOString(),
+      orders: Array.isArray(payload.orders) ? payload.orders : [],
+      pagination: payload.pagination || null
     });
   } catch (error) {
     next(error);
